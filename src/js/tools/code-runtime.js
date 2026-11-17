@@ -31,7 +31,8 @@ function runPython(code, opts = {}) {
   return new Promise((resolve) => {
     const proc = spawn(pythonCmd, [file], {
       cwd: opts.cwd || process.cwd(),
-      env: process.env,
+      // 中文 Windows 下 Python 写管道默认用系统 locale(cp936)，不强制 UTF-8 会乱码
+      env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
       windowsHide: true
     });
     let stdout = '', stderr = '';

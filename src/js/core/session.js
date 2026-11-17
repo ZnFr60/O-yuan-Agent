@@ -1,4 +1,4 @@
-﻿// session.js - 多轮会话上下文记忆 + 历史持久化
+// session.js - 多轮会话上下文记忆 + 历史持久化
 // 每个会话维护最近 N 轮对话历史，注入系统提示；并持久化到磁盘支持历史会话列表。
 'use strict';
 const fs = require('fs');
@@ -39,7 +39,11 @@ class SessionStore {
         }
         logger.info('会话历史已加载', { count: this.sessions.size });
       }
-    } catch (e) { logger.warn('会话历史加载失败', { error: e.message }); }
+    } catch (e) {
+      // 历史损坏：先备份损坏文件。否则下一次 save 会用空数据把真实历史彻底覆盖掉。
+      try { fs.copyFileSync(this.storeFile, this.storeFile + '.corrupt-' + Date.now()); } catch (_) { /* 备份失败也继续 */ }
+      logger.warn('会话历史加载失败，已备份损坏文件', { error: e.message });
+    }
   }
 
   save() {
@@ -54,7 +58,10 @@ class SessionStore {
       for (const [id, s] of this.sessions) {
         out[id] = { history: s.history, createdAt: s.createdAt, updatedAt: s.updatedAt, title: s.title || '', events: s.events || [] };
       }
-      fs.writeFileSync(this.storeFile, JSON.stringify(out, null, 1), 'utf8');
+      // 原子写：临时文件 + rename，避免写到一半崩溃留下半截 JSON
+      const tmp = this.storeFile + '.tmp-' + process.pid;
+      fs.writeFileSync(tmp, JSON.stringify(out, null, 1), 'utf8');
+      fs.renameSync(tmp, this.storeFile);
     } catch (e) { logger.warn('会话历史保存失败', { error: e.message }); }
   }
 

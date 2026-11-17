@@ -60,9 +60,33 @@ class Logger {
     if (this.currentStream && this.currentDate === ds) return;
     if (this.currentStream) { try { this.currentStream.end(); } catch (e) {} }
     this.currentDate = ds;
-    const file = this.logFile(ds);
+    this.openStream(this.logFile(ds));
+  }
+
+  openStream(file) {
     this.currentStream = fs.createWriteStream(file, { flags: 'a' });
-    this.rotateIfNeeded(file);
+    // 必须兜住流错误：磁盘满/无权限时未捕获的 'error' 会直接打死 server 进程
+    this.currentStream.on('error', (e) => {
+      try { console.error('[logger] 日志写入失败:', e.message); } catch (_) { /* ignore */ }
+      this.currentStream = null;
+    });
+  }
+
+  // 按体积轮转：同一日期内也要切，否则当天日志会无限增长
+  rotateIfTooLarge() {
+    const limit = this.maxSizeMB * 1024 * 1024;
+    if (!limit || !this.currentStream || this.currentStream.bytesWritten <= limit) return;
+    const file = this.logFile(this.currentDate);
+    try {
+      this.currentStream.end();
+      this.currentStream = null;
+      fs.renameSync(file, file + '.' + Date.now());
+      this.prune();
+      this.openStream(file);
+    } catch (e) {
+      // Windows 下句柄未释放会 EBUSY：重建流继续写，下次再试
+      if (!this.currentStream) this.openStream(file);
+    }
   }
 
   rotateIfNeeded(file) {
@@ -79,7 +103,8 @@ class Logger {
   prune() {
     try {
       const files = fs.readdirSync(this.dir)
-        .filter((f) => f.startsWith('app-') && f.endsWith('.log'))
+        // 轮转产物形如 app-2026-11-17.log.1734567890，过滤条件必须覆盖它
+        .filter((f) => /^app-.*\.log(\.\d+)?$/.test(f))
         .map((f) => ({ f, t: fs.statSync(path.join(this.dir, f)).mtimeMs }))
         .sort((a, b) => b.t - a.t);
       for (const f of files.slice(this.maxFiles)) fs.unlinkSync(path.join(this.dir, f.f));
@@ -99,6 +124,16 @@ class Logger {
       return;
     }
     this.roll();
+    this.rotateIfTooLarge();
+    if (!this.currentStream) {
+      // 流已因错误被关闭：降级到控制台，绝不因为日志写不进去而打死进程
+      const ts0 = new Date().toISOString();
+      const line0 = '[' + ts0 + '] [' + level + '] ' + msg + (meta !== undefined ? ' ' + JSON.stringify(sanitize(meta)) : '');
+      if (level === 'ERROR') console.error(line0);
+      else if (level === 'WARN') console.warn(line0);
+      else console.log(line0);
+      return;
+    }
     const ts = new Date().toISOString();
     let line = '[' + ts + '] [' + level + '] ' + msg;
     if (meta !== undefined) line += ' ' + JSON.stringify(sanitize(meta));

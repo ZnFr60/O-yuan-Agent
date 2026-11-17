@@ -1,7 +1,7 @@
 // dev-tools.js - 开发工具集（Git + Todo）
 // Git 操作工具和任务管理工具。
 'use strict';
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const permissions = require('../core/permissions');
@@ -13,12 +13,14 @@ function gitExec(args, cwd) {
   permissions.require('execAdvancedShell');
   const dir = cwd ? (path.isAbsolute(cwd) ? cwd : path.resolve(process.cwd(), cwd)) : process.cwd();
   try {
-    const result = execSync('git ' + args.join(' '), {
+    // 用参数数组执行，不拼字符串：git checkout "main; whoami" 这类输入无法注入额外命令
+    const result = execFileSync('git', args, {
       cwd: dir,
       encoding: 'utf8',
       timeout: 30000,
       maxBuffer: 5 * 1024 * 1024,
-      stdio: ['pipe', 'pipe', 'pipe']
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true
     });
     return { ok: true, output: result.trim(), cwd: dir };
   } catch (e) {
@@ -35,8 +37,8 @@ const gitTools = {
   diff: (cwd, file = null) => gitExec(file ? ['diff', '--', file] : ['diff'], cwd),
   // git add
   add: (cwd, files) => gitExec(['add', ...(Array.isArray(files) ? files : [files])], cwd),
-  // git commit
-  commit: (cwd, message) => gitExec(['commit', '-m', '"' + message.replace(/"/g, '\\"') + '"'], cwd),
+  // git commit（参数数组执行，消息原样传递，不需要手工加引号）
+  commit: (cwd, message) => gitExec(['commit', '-m', String(message)], cwd),
   // git branch
   branch: (cwd) => gitExec(['branch', '-a', '-v'], cwd),
   // git checkout

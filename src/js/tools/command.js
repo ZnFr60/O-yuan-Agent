@@ -20,7 +20,10 @@ function shellInvocation() {
   if (isWin) {
     return {
       file: 'powershell.exe',
-      args: (cmd) => ['-NoProfile', '-NonInteractive', '-Command', cmd]
+      // 中文 Windows 下 powershell.exe 默认按 CP936 输出，Node 按 UTF-8 解码会全乱码，
+      // 这里强制子进程用 UTF-8 输出，两侧编码对齐。
+      args: (cmd) => ['-NoProfile', '-NonInteractive', '-Command',
+        '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; ' + cmd]
     };
   }
   return {
@@ -30,11 +33,16 @@ function shellInvocation() {
 }
 
 // none 权限：判断是否安全命令（按命令首词匹配白名单）
+// 首词白名单挡不住 "echo ok; rm -rf /"，所以先做元字符黑名单，再把整条命令交给 shell。
 function isSafeCommand(command) {
-  const first = String(command || '').trim().split(/\s+/)[0] || '';
+  const c = String(command || '').trim();
+  if (!c) return false;
+  // shell 元字符 / 管道 / 重定向 / 命令替换 / 换行：一律视为不安全
+  if (/[;&|`$<>^\r\n]/.test(c)) return false;
+  const first = c.split(/\s+/)[0] || '';
   if (SAFE_COMMANDS.has(first)) return true;
   // 允许形如 "git status" 这类子命令（取前两个词）
-  const two = String(command || '').trim().split(/\s+/).slice(0, 2).join(' ');
+  const two = c.split(/\s+/).slice(0, 2).join(' ');
   return SAFE_COMMANDS.has(two);
 }
 
@@ -61,9 +69,20 @@ class CommandTool {
       const timeout = (timeoutMs && timeoutMs > 0) ? timeoutMs : 60000;
       const cwd = workdir ? path.resolve(workdir) : undefined;
       const proc = spawn(shell.file, shell.args(command), { cwd, windowsHide: true, env: process.env });
+      // 边收边截断：一条 dir /s 就能吐出几百 MB，全量累加会打满进程内存
+      const MAX_BUF = 300 * 1024;
       let stdout = '', stderr = '';
-      proc.stdout.on('data', (d) => (stdout += d.toString()));
-      proc.stderr.on('data', (d) => (stderr += d.toString()));
+      let outTruncated = false, errTruncated = false;
+      proc.stdout.on('data', (d) => {
+        if (outTruncated) return;
+        stdout += d.toString();
+        if (stdout.length > MAX_BUF) { stdout = stdout.slice(0, MAX_BUF); outTruncated = true; try { proc.stdout.pause(); } catch (e) { /* ignore */ } }
+      });
+      proc.stderr.on('data', (d) => {
+        if (errTruncated) return;
+        stderr += d.toString();
+        if (stderr.length > MAX_BUF) { stderr = stderr.slice(0, MAX_BUF); errTruncated = true; try { proc.stderr.pause(); } catch (e) { /* ignore */ } }
+      });
       let timedOut = false;
       const timer = setTimeout(() => { timedOut = true; try { proc.kill(); } catch (e) {} }, timeout);
       proc.on('error', (err) => {
@@ -72,8 +91,11 @@ class CommandTool {
       });
       proc.on('close', (code) => {
         clearTimeout(timer);
-        const text = stdout.length > 4000 ? stdout.slice(0, 4000) + '\n...[输出过长已截断, 总长 ' + stdout.length + ' 字符]' : stdout;
-        resolve({ ok: true, stdout: text, stderr: stderr.slice(0, 2000), exitCode: code, timedOut });
+        let text = stdout.length > 4000 ? stdout.slice(0, 4000) + '\n...[输出过长已截断, 总长 ' + stdout.length + ' 字符]' : stdout;
+        if (outTruncated) text += '\n...[进程输出超过 ' + MAX_BUF + ' 字符上限，后续内容已丢弃]';
+        let errText = stderr.slice(0, 2000);
+        if (errTruncated) errText += '\n...[stderr 超过上限已丢弃]';
+        resolve({ ok: true, stdout: text, stderr: errText, exitCode: code, timedOut });
       });
     });
   }

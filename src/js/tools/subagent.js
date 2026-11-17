@@ -43,6 +43,8 @@ class Subagent {
 
       // 注册活跃子代理
       activeSubagents.set(id, { id, status: 'pending', description, mode, createdAt: Date.now(), cancelled: false });
+      // 保存 resolve 引用：cancel() 需要能主动结束等待，否则调用方 Promise 永久挂起
+      activeSubagents.get(id).resolve = resolve;
 
       // 复用 task-queue 做并发调度
       const qid = taskQueue.submit(async () => {
@@ -96,7 +98,8 @@ class Subagent {
       tools,
       maxSteps: config.get(['subagent', 'maxSteps']) || 30,
       maxTokens: config.get(['subagent', 'maxTokens']) || 4096,
-      signal: { aborted: entry ? entry.cancelled : false }
+      // 传实时状态而不是布尔快照：agent-loop 每步都会重新读 aborted，取消才能真正生效
+      signal: { get aborted() { return entry ? entry.cancelled : false; } }
     });
 
     if (!result.text || !result.text.trim()) {
@@ -121,6 +124,9 @@ class Subagent {
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true
       });
+      // 登记子进程，供 cancel() 真正杀掉
+      const isoEntry = activeSubagents.get(subagentId);
+      if (isoEntry) isoEntry.proc = proc;
 
       let stdout = '', stderr = '';
       let resultData = null;
@@ -232,6 +238,16 @@ process.exit(0);
     if (!entry) return { ok: false, error: '子代理不存在: ' + subagentId };
     entry.cancelled = true;
     entry.status = 'cancelled';
+    entry.completedAt = Date.now();
+    // 独立进程模式：直接杀掉子进程
+    if (entry.proc) { try { entry.proc.kill('SIGKILL'); } catch (e) { /* ignore */ } }
+    // 同进程模式：agent-loop 每步读取 signal.aborted 自行退出；
+    // 同时主动结束等待，避免调用方（如 workflow 的 Promise.all）永久挂住
+    if (entry.resolve) {
+      const r = entry.resolve;
+      entry.resolve = null;
+      try { r({ ok: false, error: '子代理已被取消', subagentId, cancelled: true }); } catch (e) { /* ignore */ }
+    }
     logger.info('子代理已取消', { subagentId });
     return { ok: true, subagentId };
   }

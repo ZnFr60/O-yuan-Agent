@@ -58,6 +58,36 @@ class ChatStreamService {
     return null;
   }
 
+  // 合议 + 工具共存：让非主模型并行给出意见，供带工具的主模型参考
+  // （原实现里合议模式会完全绕过 agent loop，一旦配了第二个模型就静默失去工具能力）
+  async collectAdvice(primaryModel, message, basePrompt, kbSnippets, searchResults, thinkLevel, emit, phaseName) {
+    const others = scheduler.eligibleModels().filter(m => m.id !== primaryModel.id);
+    if (!others.length) return '';
+    emit('status', { phase: phaseName, message: '征询 ' + others.length + ' 个模型的意见…', progress: 60 });
+    const advices = await Promise.all(others.map(async (m) => {
+      try {
+        const msgs = scheduler.buildMessages(basePrompt, message, m, '', kbSnippets, searchResults, thinkLevel);
+        const p = scheduler.thinkParams(m, thinkLevel);
+        const res = await provider.call(m, msgs, {
+          temperature: p.temperature, topP: p.topP,
+          timeoutMs: Math.min(m.timeoutMs || 60000, 60000),
+          maxTokens: 1024
+        });
+        scheduler.recordSuccess(m.id);
+        return { name: m.name || m.id, text: String(res.content || '').trim() };
+      } catch (e) {
+        scheduler.recordFailure(m.id);
+        logger.warn('合议征询失败', { model: m.id, error: e.message });
+        return null;
+      }
+    }));
+    const ok = advices.filter(a => a && a.text);
+    if (!ok.length) return '';
+    emit('status', { phase: phaseName, message: '已收集 ' + ok.length + ' 份参考意见', progress: 63 });
+    return '[其他模型的参考意见，仅供借鉴，最终由你决策]\n' +
+      ok.map(a => '【' + a.name + '】\n' + a.text.slice(0, 1500)).join('\n\n');
+  }
+
   async handleStream(message, session, emit) {
     const sessionId = (session && session.sessionId) || 'default';
     const thinkLevel = config.get(['think', 'level']) != null ? config.get(['think', 'level']) : 5;
@@ -76,9 +106,12 @@ class ChatStreamService {
     }, 15000);
 
     // ---- 自动任务规划 ----
+    // 每次都规划会固定多花一次模型调用；默认只对较长/多步的请求规划，可配置强制开关
     let todoSteps = null;
+    const autoPlanCfg = config.get(['agentLoop', 'autoPlan']);
+    const shouldPlan = autoPlanCfg === true || (autoPlanCfg !== false && String(message || '').length > 60);
     const primaryModel = scheduler.eligibleModels()[0];
-    if (primaryModel && toolRunner.isEnabled()) {
+    if (primaryModel && toolRunner.isEnabled() && shouldPlan) {
       emit('status', { phase: '规划', message: '正在生成执行计划…', progress: 8 });
       todoSteps = await this.autoPlanSteps(primaryModel, message);
       if (todoSteps) {
@@ -128,6 +161,7 @@ class ChatStreamService {
     const phaseName = canDeliberate ? '多模型合议' : '模型生成';
     let finalText = '';
     let strategy = 'single';
+    let turnTokens = 0;
     let contributors = [];
     let toolCalls = [];
     let reasoningText = '';
@@ -170,7 +204,7 @@ class ChatStreamService {
       }
       const p = scheduler.thinkParams(modelCfg, thinkLevel);
       let firstTokenSent = false;
-      await provider.stream(modelCfg, msgs, {
+      const _r1 = await provider.stream(modelCfg, msgs, {
         temperature: p.temperature, topP: p.topP, timeoutMs: modelCfg.timeoutMs,
         maxTokens: Math.max(modelCfg.maxTokens || 2048, 2048),
         onToken: (delta) => {
@@ -179,6 +213,7 @@ class ChatStreamService {
           else emit('token', { delta });
         }
       });
+      turnTokens += (_r1 && _r1.usage && _r1.usage.total_tokens) || 0;
       scheduler.recordSuccess(modelCfg.id);
       if (!finalText && retry < 1) {
         logger.warn('模型空输出，重试', { model: modelCfg.id });
@@ -186,7 +221,7 @@ class ChatStreamService {
         const sp = scheduler.thinkParams(modelCfg, thinkLevel);
         finalText = '';
         firstTokenSent = false;
-        await provider.stream(modelCfg, simpleMsgs, {
+        const _r2 = await provider.stream(modelCfg, simpleMsgs, {
           temperature: sp.temperature, topP: sp.topP, timeoutMs: modelCfg.timeoutMs,
           maxTokens: 2048,
           onToken: (delta) => {
@@ -195,18 +230,21 @@ class ChatStreamService {
             else emit('token', { delta });
           }
         });
+        turnTokens += (_r2 && _r2.usage && _r2.usage.total_tokens) || 0;
       }
       strategy = 'single';
       contributors = [modelCfg.id];
     };
 
     // Agent 闭环：模型可多轮调用工具
-    const agentLoopStep = async (modelCfg) => {
+    const agentLoopStep = async (modelCfg, extraSystem = '') => {
       if (!toolRunner.isEnabled() || !toolRunner.toolSchemas().length) return false;
 
       const loadedSkills = skills.loadedContent ? skills.loadedContent() : '';
       const sysContent = '你是O-yuan助手，可以调用工具完成任务。需要执行命令时用 run_command；需要看屏幕时用 gui_screenshot；需要搜索时用 web_search；需要查知识库时用 kb_query；需要委派独立任务时用 subagent；需要分阶段编排时用 workflow；需要加载技能时用 load_skill。'
         + '调用工具后你会收到结果，请根据结果继续推理，直到任务完成并给出最终回答。'
+        + (extraSystem ? '\n\n' + extraSystem : '')
+        + (basePrompt ? '\n\n' + basePrompt : '')
         + (loadedSkills ? '\n\n[已加载技能指令]\n' + loadedSkills : '')
         + (planMode.isActive() ? '\n\n' + planMode.guidance() : '');
 
@@ -272,19 +310,29 @@ class ChatStreamService {
         emit('todo', { steps: todoSteps, current: todoSteps.length });
       }
 
-      return toolCalls.length > 0 || !!loopResult.text;
+      return { used: toolCalls.length > 0 || !!loopResult.text, tokens: loopResult.usageTotal || 0 };
     };
 
     try {
-      if (!canDeliberate) {
+      const toolsOn = toolRunner.isEnabled() && toolRunner.toolSchemas().length > 0;
+      if (!canDeliberate || toolsOn) {
+        // 工具优先：工具可用时必须走 agent loop，合议降级为「其他模型出意见」
         let m = null;
         if (session && session.modelId) {
           m = scheduler.eligibleModels().find(x => x.id === session.modelId);
         }
-        if (!m) m = scheduler.eligibleModels()[0];
+        if (!m) m = scheduler.getPrimaryModel() || scheduler.eligibleModels()[0];
         if (!m) throw new Error('没有可用模型');
+        let advice = '';
+        if (canDeliberate) {
+          advice = await this.collectAdvice(m, message, basePrompt, kbSnippets, searchResults, thinkLevel, emit, phaseName);
+        }
         emit('tool_call', { tool: 'model:' + m.id, status: 'running', detail: '开始生成…' });
-        const usedTools = await agentLoopStep(m);
+        const stepRes = await agentLoopStep(m, advice);
+        const usedTools = !!(stepRes && stepRes.used);
+        if (stepRes && stepRes.tokens) turnTokens += stepRes.tokens;
+        contributors = [m.id];
+        strategy = canDeliberate ? 'deliberation+tool' : 'single+tool';
         if (!usedTools && !finalText) await runSingle(m);
         emit('tool_call', { tool: 'model:' + m.id, status: 'done' });
       } else {
@@ -330,8 +378,9 @@ class ChatStreamService {
     // 清理心跳
     clearInterval(heartbeatTimer);
 
-    // 记录历史
-    risk.record({ tokens: Math.max(500, Math.round(message.length / 2)), modelId: contributors[0] });
+    // 记录历史（token 用量优先取模型返回的真实 usage，取不到才退回估算）
+    const recordedTokens = turnTokens || Math.max(1, Math.round(message.length / 2));
+    risk.record({ tokens: recordedTokens, modelId: contributors[0], cost: risk.estimateCost(recordedTokens, contributors[0]) });
     if (toolCalls.length) sessionStore.recordEvent(sessionId, 'turn/tool_calls', { toolCalls });
     if (features.isEnabled('sessionMemory')) sessionStore.push(sessionId, message, finalText, { meta: toolCalls.length ? { toolCalls } : undefined });
 

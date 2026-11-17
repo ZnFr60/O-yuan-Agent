@@ -6,6 +6,7 @@
 const { spawn } = require('child_process');
 const os = require('os');
 const path = require('path');
+const fs = require('fs');
 const permissions = require('../core/permissions');
 const logger = require('../core/logger');
 
@@ -97,17 +98,25 @@ class PersistentShell {
     const isWin = os.platform() === 'win32';
 
     return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        // 超时：发送 Ctrl+C 中断
-        try {
-          if (isWin) {
-            session.proc.stdin.write('\u0003');
-          } else {
-            session.proc.stdin.write('\u0003');
-          }
-        } catch (e) { /* ignore */ }
+      let checkInterval = null;
+      let timer = null;
+      let settled = false;
+
+      // 统一收尾：无论正常结束还是超时，都必须清掉定时器并解除 busy，
+      // 否则每次超时都会永久泄漏一个 50ms 轮询，且下一条命令的输出会串台。
+      const finish = (payload) => {
+        if (settled) return;
+        settled = true;
+        if (checkInterval) { clearInterval(checkInterval); checkInterval = null; }
+        if (timer) { clearTimeout(timer); timer = null; }
         session.busy = false;
-        resolve({
+        resolve(payload);
+      };
+
+      timer = setTimeout(() => {
+        // 超时：发送 Ctrl+C 中断
+        try { session.proc.stdin.write('\u0003'); } catch (e) { /* ignore */ }
+        finish({
           ok: true,
           stdout: session.stdoutBuf.slice(0, MAX_OUTPUT),
           stderr: session.stderrBuf.slice(0, MAX_OUTPUT),
@@ -120,10 +129,8 @@ class PersistentShell {
       }, timeout);
 
       // 等待 marker 出现在 stdout 中，表示命令执行完毕
-      const checkInterval = setInterval(() => {
+      checkInterval = setInterval(() => {
         if (session.stdoutBuf.includes(marker) || session.stderrBuf.includes(marker)) {
-          clearInterval(checkInterval);
-          clearTimeout(timer);
           // 从输出中移除 marker
           let stdout = session.stdoutBuf.replace(marker, '').trim();
           let stderr = session.stderrBuf.replace(marker, '').trim();
@@ -133,8 +140,7 @@ class PersistentShell {
           if (stdoutTruncated) stdout = stdout.slice(0, MAX_OUTPUT) + '\n...[输出过长已截断，总长 ' + stdout.length + ' 字符]';
           if (stderrTruncated) stderr = stderr.slice(0, MAX_OUTPUT);
 
-          session.busy = false;
-          resolve({
+          finish({
             ok: true,
             stdout,
             stderr,
@@ -160,10 +166,7 @@ class PersistentShell {
           session.proc.stdin.write("echo '" + marker + "'\n");
         }
       } catch (e) {
-        clearInterval(checkInterval);
-        clearTimeout(timer);
-        session.busy = false;
-        resolve({ ok: false, error: '写入 shell 失败: ' + e.message, sessionId });
+        finish({ ok: false, error: '写入 shell 失败: ' + e.message, sessionId });
       }
     });
   }
@@ -171,8 +174,25 @@ class PersistentShell {
   // 切换工作目录
   async changeDir(dir, sessionId = 'default') {
     const abs = path.isAbsolute(dir) ? dir : path.resolve(process.cwd(), dir);
-    const result = await this.execute('cd "' + abs + '" && pwd', { sessionId });
-    if (result.ok) session.cwd = abs;
+    // 路径会拼进 shell 命令，先拒绝 shell 元字符，避免命令注入
+    if (/["'`$;\r\n|&<>^%]/.test(abs)) {
+      return { ok: false, error: '目录路径包含非法字符，已拒绝: ' + dir };
+    }
+    try {
+      if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) {
+        return { ok: false, error: '目录不存在: ' + abs };
+      }
+    } catch (e) {
+      return { ok: false, error: '无法访问目录: ' + e.message };
+    }
+    const isWin = os.platform() === 'win32';
+    // PowerShell 5.1 不支持 && 链式，改用分号；Linux 用 && 保证 cd 失败不误报
+    const cmd = isWin
+      ? 'Set-Location -LiteralPath "' + abs + '"; (Get-Location).Path'
+      : 'cd "' + abs + '" && pwd';
+    const result = await this.execute(cmd, { sessionId });
+    const session = sessions.get(sessionId);
+    if (result.ok && session) session.cwd = abs;
     return result;
   }
 
@@ -215,11 +235,12 @@ class PersistentShell {
 
   // 关闭所有会话
   closeAll() {
+    const n = sessions.size;
     for (const [id, s] of sessions.entries()) {
       try { s.proc.kill(); } catch (e) { /* ignore */ }
     }
     sessions.clear();
-    return { ok: true, closed: sessions.size };
+    return { ok: true, closed: n };
   }
 }
 

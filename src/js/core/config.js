@@ -101,7 +101,12 @@ class ConfigManager {
     let user = {};
     if (fs.existsSync(CFG_PATH)) {
       try { let raw = fs.readFileSync(CFG_PATH, 'utf8'); raw = raw.replace(/^\uFEFF/, ''); user = JSON.parse(raw); }
-      catch (e) { /* 保留默认 */ }
+      catch (e) {
+        // 配置损坏时不要静默回退默认值（会表现为「API Key 莫名消失」）：
+        // 先备份损坏文件，便于事后恢复。
+        try { fs.copyFileSync(CFG_PATH, CFG_PATH + '.corrupt-' + Date.now()); } catch (_) { /* 备份失败也继续 */ }
+        console.error('[config] config.json 解析失败，已备份损坏文件并回退默认配置:', e.message);
+      }
     } else {
       // 首次运行：从默认复制
       fs.copyFileSync(DEFAULT_CFG_PATH, CFG_PATH);
@@ -128,7 +133,10 @@ class ConfigManager {
   }
 
   save() {
-    fs.writeFileSync(CFG_PATH, JSON.stringify(this.data, null, 2), 'utf8');
+    // 原子写：先写临时文件再 rename，避免写入过程中断导致 config.json 半截损坏
+    const tmp = CFG_PATH + '.tmp-' + process.pid;
+    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), 'utf8');
+    fs.renameSync(tmp, CFG_PATH);
   }
 
   // 解析可能为绝对或相对路径的目录配置

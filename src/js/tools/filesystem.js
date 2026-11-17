@@ -99,7 +99,8 @@ function editFile(filePath, oldString, newString) {
   if (count === 0) return { ok: false, error: '未找到匹配的 old_string。请确保字符串与文件内容完全一致（包括空格和缩进）。' };
   if (count > 1) return { ok: false, error: 'old_string 不唯一，匹配到 ' + count + ' 处。请提供更长的上下文使匹配唯一。' };
 
-  const newContent = content.replace(oldString, newString);
+  // 用函数形式替换：字符串形式会把 newString 里的 $& / $` / $' / $n 当模板展开，静默写坏内容
+  const newContent = content.replace(oldString, () => newString);
   fs.writeFileSync(abs, newContent, 'utf8');
   logger.info('编辑文件', { path: abs, oldLen: oldString.length, newLen: newString.length });
   return {

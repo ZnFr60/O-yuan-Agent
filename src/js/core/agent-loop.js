@@ -62,6 +62,9 @@ class AgentLoop {
     let steps = 0;
     let finalText = '';
     let lastError = null;
+    let usageTotal = 0;
+    let roundText = '';
+    let roundStreamed = false;
 
     while (steps < maxSteps) {
       if (signal && signal.aborted) {
@@ -81,7 +84,24 @@ class AgentLoop {
           };
           if (hasTools) callOpts.tools = toolDefs;
           onHeartbeat('model_call');
-          res = await provider.call(modelCfg, messages, callOpts);
+          roundText = '';
+          roundStreamed = false;
+          if (stream) {
+            // 真流式：token 边生成边吐出；工具调用分片在流末累积
+            callOpts.onToken = (delta) => {
+              roundText += delta;
+              roundStreamed = true;
+              onToken(delta);
+            };
+            callOpts.onThink = (text) => {
+              if (!reasoningText) reasoningText = text;
+            };
+            res = await provider.stream(modelCfg, messages, callOpts);
+          } else {
+            res = await provider.call(modelCfg, messages, callOpts);
+            roundText = res.content || '';
+          }
+          if (res && res.usage && res.usage.total_tokens) usageTotal += res.usage.total_tokens;
           break;
         } catch (e) {
           lastError = e;
@@ -93,7 +113,7 @@ class AgentLoop {
             continue;
           }
           if (!finalText) finalText = '模型调用失败: ' + e.message;
-          return { text: finalText, toolCalls, reasoning: reasoningText, steps, finished: false, error: e.message };
+          return { text: finalText, toolCalls, reasoning: reasoningText, steps, finished: false, error: e.message, usageTotal };
         }
       }
 
@@ -104,11 +124,13 @@ class AgentLoop {
       }
 
       const calls = res.toolCalls || [];
+      const text = roundText || res.content || '';
 
       // 本轮无工具调用：有内容则作为最终输出
       if (calls.length === 0) {
-        if (res.content) finalText = res.content;
-        if (stream && finalText) {
+        finalText = text;
+        // 兜底：流式模式下若模型未吐 token（服务端不支持流式），按块补吐，避免前端空白
+        if (stream && finalText && !roundStreamed) {
           const chunkSize = 3;
           for (let i = 0; i < finalText.length; i += chunkSize) {
             if (signal && signal.aborted) break;
@@ -116,13 +138,13 @@ class AgentLoop {
             if (i % 30 === 0) await new Promise(r => setTimeout(r, 1));
           }
         }
-        return { text: finalText, toolCalls, reasoning: reasoningText, steps, finished: true };
+        return { text: finalText, toolCalls, reasoning: reasoningText, steps, finished: true, usageTotal };
       }
 
       // 记录本轮 assistant 的 tool_calls
       messages.push({
         role: 'assistant',
-        content: res.content || '',
+        content: text,
         tool_calls: calls.map((c, ci) => ({
           id: c.id || ('call_' + steps + '_' + ci),
           type: 'function',
@@ -130,12 +152,21 @@ class AgentLoop {
         }))
       });
 
-      // 并行执行工具
+      // 并行执行工具（同一轮内完全相同的重复调用直接拦截，防止模型空转烧 token）
       const callIds = calls.map((c, ci) => c.id || ('call_' + steps + '_' + ci));
+      const seenSigs = new Set();
       const results = await Promise.all(calls.map(async (tc, ci) => {
         const callId = callIds[ci];
         const toolName = tc.name;
         const toolArgs = tc.arguments || {};
+        const sig = toolName + ':' + JSON.stringify(toolArgs);
+        if (seenSigs.has(sig)) {
+          const dupRes = { ok: false, error: '同一轮内重复调用 ' + toolName + '（参数完全相同），已跳过。请换一种方式或直接给出结论。' };
+          toolCalls.push({ tool: toolName, args: toolArgs, result: dupRes, callId, duplicate: true });
+          onToolEnd(toolName, dupRes);
+          return { callId, result: dupRes, toolName, toolArgs };
+        }
+        seenSigs.add(sig);
 
         onToolStart(toolName, toolArgs);
         onHeartbeat('tool_start:' + toolName);
@@ -195,7 +226,7 @@ class AgentLoop {
       if (lastAssistant) finalText = lastAssistant.content;
     }
     logger.warn('AgentLoop 达到最大步数', { maxSteps, toolCalls: toolCalls.length });
-    return { text: finalText || '（已达到最大工具调用步数 ' + maxSteps + '，任务未完成）', toolCalls, reasoning: reasoningText, steps, finished: false, maxStepsReached: true, error: lastError ? lastError.message : undefined };
+    return { text: finalText || '（已达到最大工具调用步数 ' + maxSteps + '，任务未完成）', toolCalls, reasoning: reasoningText, steps, finished: false, maxStepsReached: true, error: lastError ? lastError.message : undefined, usageTotal };
   }
 }
 

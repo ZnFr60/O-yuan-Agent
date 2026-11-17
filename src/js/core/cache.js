@@ -49,7 +49,15 @@ class LruTtlCache {
   }
 
   // 语义模糊命中：找到与当前 key 高度相似且已有缓存的最近 key
+  // ⚠ 已停用：key 是哈希串，在哈希串上算余弦相似度没有语义意义（同一字符集 0-9a-f
+  //   下分布接近，越过阈值就会把别的请求的缓存答案当成自己的，造成串话/错误答案）。
+  //   只保留精确匹配。如需真正的语义缓存，应在原始归一化文本上建索引。
   fuzzyHit(key) {
+    return null;
+  }
+
+  // 旧实现（保留参考，不再调用）
+  _fuzzyHitByCosine(key) {
     if (this.fuzzyThreshold >= 1) return null;
     const api = native.api();
     const sim = typeof api.cosineSimilarity === 'function' ? api.cosineSimilarity : null;

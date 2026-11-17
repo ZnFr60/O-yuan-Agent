@@ -37,8 +37,13 @@ function htmlToText(html) {
   return text.trim();
 }
 
-// HTTP 请求
+// HTTP 请求（自动跟随 3xx 重定向）
 function request(urlStr, opts = {}) {
+  const maxRedirects = opts.maxRedirects != null ? opts.maxRedirects : 5;
+  return requestOnce(urlStr, opts, 0, maxRedirects);
+}
+
+function requestOnce(urlStr, opts, depth, maxRedirects) {
   return new Promise((resolve, reject) => {
     let u;
     try { u = new URL(urlStr); } catch (e) { return reject(new Error('无效 URL: ' + urlStr)); }
@@ -53,24 +58,48 @@ function request(urlStr, opts = {}) {
     if (opts.body) headers['Content-Type'] = opts.contentType || 'application/json';
 
     const req = lib.request(u, { method, headers, timeout }, (res) => {
+      const code = res.statusCode;
+      // 重定向：跟随 Location；常见于 http→https、短链、站点迁移
+      if ([301, 302, 303, 307, 308].includes(code) && res.headers.location && depth < maxRedirects) {
+        res.resume(); // 丢弃当前响应体，避免连接挂着
+        let nextUrl;
+        try { nextUrl = new URL(res.headers.location, urlStr).toString(); } catch (e) { nextUrl = null; }
+        if (!nextUrl) { reject(new Error('重定向目标无效: ' + res.headers.location)); return; }
+        const nextOpts = { ...opts };
+        if (code === 303) { nextOpts.method = 'GET'; nextOpts.body = null; }
+        resolve(requestOnce(nextUrl, nextOpts, depth + 1, maxRedirects));
+        return;
+      }
+
       let data = '';
-      res.setEncoding('utf8');
-      res.on('data', (c) => {
-        data += c;
-        if (data.length > MAX_CONTENT * 2) {
-          // 超大内容：截断连接
-          req.destroy();
-        }
-      });
-      res.on('end', () => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
         resolve({
-          statusCode: res.statusCode,
+          statusCode: code,
           headers: res.headers,
           body: data.slice(0, MAX_CONTENT),
           truncated: data.length > MAX_CONTENT,
-          url: urlStr
+          url: urlStr,
+          finalUrl: urlStr,
+          redirected: depth > 0,
+          rawLength: data.length
         });
+      };
+      res.setEncoding('utf8');
+      res.on('data', (c) => {
+        if (data.length > MAX_CONTENT * 2) {
+          // 超大内容：截断连接，但仍要把已收内容交回去（否则 Promise 永不 settle）
+          try { req.destroy(); } catch (e) { /* ignore */ }
+          return;
+        }
+        data += c;
       });
+      res.on('end', done);
+      // destroy() 之后部分 Node 版本不会触发 end，用 close 兜底
+      res.on('close', done);
+      res.on('error', (e) => { if (!settled) { settled = true; reject(e); } });
     });
     req.on('timeout', () => { req.destroy(new Error('请求超时(' + (timeout / 1000) + 's)')); });
     req.on('error', reject);
@@ -111,7 +140,7 @@ async function fetch(urlStr, opts = {}) {
       content: content.slice(0, MAX_CONTENT),
       contentLength: content.length,
       truncated: res.truncated || content.length >= MAX_CONTENT,
-      finalUrl: res.headers.location || urlStr
+      finalUrl: res.finalUrl || urlStr
     };
   } catch (e) {
     return { ok: false, url: urlStr, error: e.message };

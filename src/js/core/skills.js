@@ -96,7 +96,11 @@ class Skills {
     }
     // 尝试用户技能目录
     try {
-      const userFile = path.join(this.userDir, key + '.md');
+      // 名字来自模型输入，必须先做路径收束校验，防止 '../' 读技能目录之外的文件
+      if (!/^[a-z0-9_-]+$/.test(key)) return { ok: false, error: '技能名只允许小写字母、数字、下划线和连字符: ' + name };
+      const userFile = path.resolve(this.userDir, key + '.md');
+      const rel = path.relative(this.userDir, userFile);
+      if (rel.startsWith('..') || path.isAbsolute(rel)) return { ok: false, error: '非法技能路径: ' + name };
       if (fs.existsSync(userFile)) {
         const content = fs.readFileSync(userFile, 'utf8');
         this.loadedSkills.set(key, content);

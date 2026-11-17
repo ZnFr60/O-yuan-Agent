@@ -29,4 +29,9 @@ Thumbs.db
 start-debug.bat
 start-mcp-gui.js
 
+# 测试产物
+tests/last-run.json
+tests/smoke-last.json
+tests/.tmp-*/
+
 .npmrc

@@ -27,12 +27,31 @@ class CredentialStore {
         this.data = JSON.parse(fs.readFileSync(this.file, 'utf8')) || {};
         logger.info('凭据已加载', { count: Object.keys(this.data).length });
       }
-    } catch (e) { logger.warn('凭据加载失败', { error: e.message }); this.data = {}; }
+    } catch (e) {
+      // 解析失败时若继续允许写盘，下一次 save 会用空对象覆盖真实凭据 → 全部丢失。
+      // 备份损坏文件并进入只读保护，等人工修复。
+      try { fs.copyFileSync(this.file, this.file + '.corrupt-' + Date.now()); } catch (_) { /* ignore */ }
+      logger.warn('凭据加载失败，已备份损坏文件并进入只读保护', { error: e.message });
+      this.data = {};
+      this._readonly = true;
+    }
   }
 
   save() {
-    try { fs.writeFileSync(this.file, JSON.stringify(this.data, null, 1), 'utf8'); }
-    catch (e) { logger.warn('凭据保存失败', { error: e.message }); }
+    if (this._readonly) {
+      logger.warn('凭据文件此前已损坏，处于只读保护状态，本次写入已跳过（请先修复 credentials.json）');
+      return { ok: false, error: '凭据文件损坏，已进入只读保护，请人工修复' };
+    }
+    try {
+      // 原子写 + 收紧权限（Windows 上 mode 不生效，但不影响 Linux/macOS）
+      const tmp = this.file + '.tmp-' + process.pid;
+      fs.writeFileSync(tmp, JSON.stringify(this.data, null, 1), { encoding: 'utf8', mode: 0o600 });
+      fs.renameSync(tmp, this.file);
+      return { ok: true };
+    } catch (e) {
+      logger.warn('凭据保存失败', { error: e.message });
+      return { ok: false, error: e.message };
+    }
   }
 
   // 设置凭据，返回脱敏后的确认
@@ -41,11 +60,13 @@ class CredentialStore {
     if (!k) return { ok: false, error: '凭据名不能为空' };
     if (value == null) {
       delete this.data[k];
-      this.save();
+      const s = this.save();
+      if (!s.ok) return s;
       return { ok: true, key: k, set: false, masked: this.mask(k) };
     }
     this.data[k] = String(value);
-    this.save();
+    const s = this.save();
+    if (!s.ok) return s;
     logger.info('凭据已设置', { key: k, len: String(value).length });
     return { ok: true, key: k, set: true, masked: this.mask(k) };
   }

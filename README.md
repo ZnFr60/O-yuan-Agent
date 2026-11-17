@@ -1,4 +1,4 @@
-# O-yuan (启原) v3.0
+# O-yuan (启原) v3.1.2
 
 > Cross-platform universal intelligent Agent — self-developed architecture that reproduces and improves the core capabilities of mainstream industry Agents.
 >
@@ -21,22 +21,28 @@ O-yuan（启原）是一个完全自托管的通用智能体 Agent，采用 **No
 - 基于 OpenAI 标准 `tool_calls` 的原生工具调用循环
 - No hard step limit (default 50 steps, configurable)
 - 无步数硬限制（默认 50 步，可配置）
-- No tool result truncation, complete return
-- 无工具结果截断，完整返回
+- Tool results are intelligently truncated for context safety (4000 chars per result, configurable via `MAX_TOOL_RESULT_CHARS`)
+- 工具结果按上下文安全做智能截断（单条 4000 字符，可通过 `MAX_TOOL_RESULT_CHARS` 调整）
+- Duplicate identical tool calls within the same round are rejected automatically
+- 同一轮内完全相同的重复工具调用会被自动拦截（防止模型空转烧 token）
 - Support parallel calling of multiple tools in the same round
 - 支持同一轮并行调用多个工具
-- Streaming output (real-time token-by-token rendering)
-- 流式输出（token 逐块实时渲染）
+- True token-by-token streaming (SSE deltas are forwarded as they arrive, tool calls are accumulated at end of stream)
+- 真正的 token 级流式（SSE 分片到达即转发，工具调用在流末尾累积）
 
 ### 🔀 Multi-Model Deliberation Scheduling / 多模型合议调度
 - Four modes: `fast` (quick return) / `equal` (equal voting) / `weighted` (weighted voting) / `deep` (deep secondary summary)
 - 四种模式：`fast`（快速返回）/ `equal`（均等投票）/ `weighted`（加权投票）/ `deep`（深度二次汇总）
+- **Deliberation no longer disables tools**: when tools are enabled, secondary models contribute advisory opinions and the primary model still runs the full tool loop
+- **合议不再关掉工具**：工具启用时，其余模型只提供参考意见，主模型照常执行完整的工具循环
 - Support designating a **primary model (coordinator)** responsible for summarizing results from multiple parties
 - 支持指定**主模型（协调者）**，负责汇总多方结果
 - Automatic model failure blacklist (automatically skipped after consecutive failures reach threshold)
 - 模型故障自动黑名单（连续失败达阈值自动跳过）
 - Thinking depth control (native temperature mapping / prompt_override reasoning constraints)
 - 思考深度控制（native 温度映射 / prompt_override 推理约束）
+- Real token usage is recorded per request (falls back to estimation only when the provider omits `usage`)
+- 每次请求记录真实 token 用量（仅当供应商未返回 `usage` 时才退回估算）
 
 ### 🛠 28 Built-in Tools / 28 个内置工具
 
@@ -180,6 +186,33 @@ Automatically falls back to pure JS implementation when not compiled, with full 
 On first launch, `config/config.json` will be automatically generated from `config/config.default.json`.
 
 首次启动会自动从 `config/config.default.json` 生成 `config/config.json`。
+
+> 配置写入是**原子**的（临时文件 + rename）。损坏的 `config.json` 会被备份成 `config.json.corrupt-<时间戳>` 而不是被静默重置成默认值——避免「API Key 莫名消失」。
+
+### Tests / 测试
+
+```bash
+# 离线单元测试（不联网、不消耗 API 额度）
+node tests/run-tests.js        # 或 npm test
+
+# 附带真实 API 连通性测试（消耗少量额度，需已配置模型）
+node tests/run-tests.js --integration
+
+# 关键修复冒烟测试（中文编码 / git 注入 / editFile / shell 切目录 / 会话计数）
+node tests/smoke.js
+```
+
+覆盖范围：配置读写与原子落盘、工具参数 JSON 容错、缓存、权限、文件系统工具、工具注册表、会话存储、风控账本、agent loop（mock 模型下的工具循环、重复调用拦截、maxSteps、失败重试）。
+Coverage: atomic config writes, tool-argument JSON tolerance, cache, permissions, filesystem tools, tool registry, session store, risk ledger, and the agent loop under a mock model.
+
+### 自动规划开关 / Auto-plan switch
+
+`agentLoop.autoPlan` 控制是否每轮都自动生成执行计划（默认只对超过 60 字符的请求规划，避免每次多花一次模型调用）：
+
+```json
+{ "agentLoop": { "autoPlan": true } }   // true 强制规划 / false 完全关闭
+```
+
 
 ### Model Configuration / 模型配置
 
