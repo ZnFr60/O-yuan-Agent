@@ -46,3 +46,7 @@ tests/hooks-last.json
 tests/skills-last.json
 tests/approval-last.json
 tests/tool-summary-last.json
+desktop/.cache/
+desktop/*.exe
+desktop/*.dll
+desktop/*.pdb
