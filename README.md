@@ -69,7 +69,8 @@ O-yuan is an agent runtime that runs on your own machine. It wires model + tools
 - 每条回复可回滚（hover 显示按钮）
 - 停止按钮：中断正在运行的 agent loop，保留已生成内容
 - 会话导出：Markdown（给人看）/ JSON（含完整事件记录）
-- 快捷键：`Ctrl/Cmd + K` 聚焦输入、`Ctrl/Cmd + N` 新会话、`Ctrl/Cmd + ,` 设置
+- 会话搜索：左侧栏按标题过滤，纯本地缓存过滤，不重复请求
+- 快捷键：`Ctrl/Cmd + K` 命令面板、`Ctrl/Cmd + N` 新会话、`Ctrl/Cmd + ,` 设置
 
 ---
 

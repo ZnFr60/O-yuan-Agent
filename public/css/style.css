@@ -316,6 +316,35 @@ body[data-sidebar="right"] .mobile-only { display: none; }
 .ls-new-btn:hover { border-color: var(--accent); color: var(--accent); box-shadow: var(--glow); }
 .ls-new-btn .icon { width: 16px; height: 16px; }
 
+/* 会话搜索 */
+.ls-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px 10px;
+  padding: 0 10px;
+  height: 32px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--transition);
+}
+.ls-search:focus-within { border-color: var(--accent); }
+.ls-search .icon { width: 14px; height: 14px; color: var(--text-faint); flex: none; }
+.ls-search input,
+.ls-search input:focus {
+  flex: 1;
+  border: none !important;
+  outline: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  height: auto;
+  padding: 0;
+}
+
 .ls-history {
   flex: 1;
   overflow-y: auto;

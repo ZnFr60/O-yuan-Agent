@@ -925,32 +925,53 @@ function autoResize() {
 
 // ---------- 加载状态 ----------
 // 加载并渲染历史会话分组列表（左侧栏）
+// 会话列表：缓存全量数据，搜索时只做过滤，不重新请求
+let sessionGroupsCache = [];
+
+function renderSessionHistory(keyword) {
+  const box = $('#ls-history');
+  if (!box) return;
+  const kw = String(keyword || '').trim().toLowerCase();
+  const groups = sessionGroupsCache;
+  box.innerHTML = '';
+  if (!groups.length) {
+    box.innerHTML = '<div class="ls-group-title">暂无历史会话</div>';
+    return;
+  }
+  let shown = 0;
+  groups.forEach(g => {
+    const sessions = kw
+      ? g.sessions.filter(s => String(s.title || '').toLowerCase().includes(kw))
+      : g.sessions;
+    if (!sessions.length) return;
+    const groupEl = document.createElement('div');
+    groupEl.className = 'ls-group';
+    groupEl.innerHTML = '<div class="ls-group-title">' + escapeHtml(g.group) + '</div>';
+    sessions.forEach(sess => {
+      shown++;
+      const item = document.createElement('div');
+      item.className = 'ls-item' + (sess.id === state.sessionId ? ' active' : '');
+      item.dataset.id = sess.id;
+      const d = new Date(sess.updatedAt);
+      const time = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      item.innerHTML = '<span class="ls-item-title">' + escapeHtml(sess.title || '新会话') + '</span><span class="ls-item-time">' + time + '</span>';
+      groupEl.appendChild(item);
+    });
+    box.appendChild(groupEl);
+  });
+  if (!shown) {
+    box.innerHTML = '<div class="ls-group-title">没有匹配「' + escapeHtml(kw) + '」的会话</div>';
+  }
+}
+
 async function loadSessionHistory() {
   const box = $('#ls-history');
   if (!box) return;
   try {
     const s = await api('/api/session');
-    const groups = s.groups || [];
-    box.innerHTML = '';
-    if (!groups.length) {
-      box.innerHTML = '<div class="ls-group-title">暂无历史会话</div>';
-      return;
-    }
-    groups.forEach(g => {
-      const groupEl = document.createElement('div');
-      groupEl.className = 'ls-group';
-      groupEl.innerHTML = '<div class="ls-group-title">' + escapeHtml(g.group) + '</div>';
-      g.sessions.forEach(sess => {
-        const item = document.createElement('div');
-        item.className = 'ls-item' + (sess.id === state.sessionId ? ' active' : '');
-        item.dataset.id = sess.id;
-        const d = new Date(sess.updatedAt);
-        const time = String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
-        item.innerHTML = '<span class="ls-item-title">' + escapeHtml(sess.title || '新会话') + '</span><span class="ls-item-time">' + time + '</span>';
-        groupEl.appendChild(item);
-      });
-      box.appendChild(groupEl);
-    });
+    sessionGroupsCache = s.groups || [];
+    const input = $('#ls-search-input');
+    renderSessionHistory(input ? input.value : '');
   } catch (e) { box.innerHTML = '<div class="ls-group-title">会话列表加载失败</div>'; }
 }
 
@@ -1325,6 +1346,14 @@ async function init() {
     } else if (bd) { bd.remove(); }
   });
   $('#ls-settings-btn').addEventListener('click', openSettings);
+  // 会话搜索（只过滤本地缓存，不重新请求）
+  const lsSearch = $('#ls-search-input');
+  if (lsSearch) {
+    lsSearch.addEventListener('input', () => renderSessionHistory(lsSearch.value));
+    lsSearch.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { lsSearch.value = ''; renderSessionHistory(''); }
+    });
+  }
   // 历史会话点击切换
   $('#ls-history').addEventListener('click', async (e) => {
     const item = e.target.closest('.ls-item');
