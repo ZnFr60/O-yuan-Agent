@@ -54,3 +54,4 @@ desktop/*.pdb
 public/assets/logo-src.png
 tests/kb-last.json
 tests/roles-last.json
+tests/webhook-last.json

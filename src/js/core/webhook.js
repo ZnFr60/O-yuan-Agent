@@ -81,24 +81,38 @@ class WebhookRuntime {
     if (this.deliveries.length > this.maxDeliveries) this.deliveries.length = this.maxDeliveries;
     // 交给 agent 处理（后台执行，不阻塞响应）；固定会话 id，不再为每次投递新建会话
     const sessionId = this.sessionId;
+    const MAX_ATTEMPTS = 3;
     (async () => {
-      try {
-        const result = await chatService.handleMessage(message, { sessionId });
-        const text = result && result.final ? result.final.text : (result && result.text) || '';
-        record.pending = false;
-        record.ok = true;
-        record.doneAt = Date.now();
-        record.sessionId = sessionId;
-        record.resultLength = String(text || '').length;
-        record.result = String(text || '').slice(0, 200); // 只留摘要，避免投递记录膨胀
-        logger.info('Webhook 处理完成', { deliveryId: d.deliveryId, resultLength: record.resultLength });
-      } catch (e) {
-        record.pending = false;
-        record.ok = false;
-        record.doneAt = Date.now();
-        record.sessionId = sessionId;
-        record.error = e.message;
-        logger.warn('Webhook 处理失败', { deliveryId: d.deliveryId, error: e.message });
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        try {
+          const result = await chatService.handleMessage(message, { sessionId });
+          const text = result && result.final ? result.final.text : (result && result.text) || '';
+          record.pending = false;
+          record.ok = true;
+          record.doneAt = Date.now();
+          record.sessionId = sessionId;
+          record.attempts = attempt;
+          record.resultLength = String(text || '').length;
+          record.result = String(text || '').slice(0, 200); // 只留摘要，避免投递记录膨胀
+          delete record.error;
+          logger.info('Webhook 处理完成', { deliveryId: d.deliveryId, attempt, resultLength: record.resultLength });
+          return;
+        } catch (e) {
+          record.attempts = attempt;
+          record.lastError = e.message;
+          if (attempt >= MAX_ATTEMPTS) {
+            record.pending = false;
+            record.ok = false;
+            record.doneAt = Date.now();
+            record.sessionId = sessionId;
+            record.error = e.message;
+            logger.warn('Webhook 处理失败（已用尽重试）', { deliveryId: d.deliveryId, attempts: attempt, error: e.message });
+            return;
+          }
+          // 指数退避后重试，避免瞬时故障直接丢投递
+          logger.warn('Webhook 处理失败，准备重试', { deliveryId: d.deliveryId, attempt, error: e.message });
+          await new Promise(r => setTimeout(r, 1000 * Math.pow(2, attempt - 1)));
+        }
       }
     })();
     // 立即返回，处理异步进行
