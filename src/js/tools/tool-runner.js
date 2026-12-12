@@ -8,6 +8,7 @@ const features = require('../core/features');
 const config = require('../core/config');
 const checkpoint = require('../core/checkpoint');
 const rules = require('../core/rules');
+const approval = require('../core/approval');
 
 const registry = {
   gui_screenshot: {
@@ -499,6 +500,15 @@ async function executeTool(name, args) {
       needsApproval: needApproval,
       rule: verdict.rule || undefined
     };
+  }
+
+  // 工具级审批（MCP 外部工具）：auto 放行，prompt 可记住，approve 每次都问
+  if (tool.approval && tool.approval !== 'auto') {
+    const d = await approval.request({ tool: name, args: args || {}, mode: tool.approval });
+    if (!d.allowed) {
+      logger.warn('工具审批被拒', { tool: name, reason: d.reason });
+      return { ok: false, error: '用户未批准执行: ' + (d.note || d.reason || ''), approvalDenied: true };
+    }
   }
   try {
     // 写文件之前打快照：回滚时能还原到「这轮对话之前」的状态

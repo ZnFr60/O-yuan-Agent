@@ -24,6 +24,7 @@ const planMode = require('../core/plan-mode');
 const skills = require('../core/skills');
 const checkpoint = require('../core/checkpoint');
 const compactor = require('../core/compactor');
+const approval = require('../core/approval');
 
 class ChatStreamService {
   planWorkflow({ useRag, useSearch, hasRole, canDeliberate }) {
@@ -92,6 +93,8 @@ class ChatStreamService {
 
   async handleStream(message, session, emit, signal) {
     const sessionId = (session && session.sessionId) || 'default';
+    // 审批请求要通过当前这条 SSE 推给前端
+    approval.setEmitter(emit);
     const thinkLevel = config.get(['think', 'level']) != null ? config.get(['think', 'level']) : 5;
     const useRag = config.get(['rag', 'enabled']) && kb.enabled;
     const useSearch = config.get(['search', 'enabled']);
@@ -442,6 +445,7 @@ class ChatStreamService {
     if (features.isEnabled('sessionMemory')) sessionStore.push(sessionId, message, finalText, { meta: toolCalls.length ? { toolCalls } : undefined });
 
     emit('done', { text: finalText, strategy, contributors, mode: canDeliberate ? 'deliberation' : 'single', sessionId, toolCalls, reasoning: reasoningText || undefined, todoSteps: todoSteps || undefined, checkpointId: lastCheckpointId || undefined });
+    approval.clearEmitter();
   }
 }
 

@@ -222,8 +222,12 @@ class McpManager {
 
   _registerTools(serverId, tools) {
     const { registry } = require('./tool-runner'); // 懒加载，避免循环依赖
+    const entry = this.servers.get(serverId);
+    const defApproval = (entry && entry.cfg && entry.cfg.defaultToolApproval) || 'prompt';
+    const perTool = (entry && entry.cfg && entry.cfg.tools) || {};
     for (const t of tools) {
       const toolName = 'mcp_' + safeName(serverId) + '_' + safeName(t.name);
+      const override = perTool[t.name] && perTool[t.name].approval;
       registry[toolName] = {
         desc: '[MCP:' + serverId + '] ' + (t.description || t.name || ''),
         params: {},
@@ -232,6 +236,8 @@ class McpManager {
           : { type: 'object', properties: {} },
         // MCP 工具能力由外部 server 决定，按最高权限要求校验
         needsPermission: 'execAdvancedShell',
+        // 工具级审批：auto 直接放行 / prompt 可记住 / approve 每次都问
+        approval: override || t.approval || defApproval,
         run: async (args) => {
           const r = await this.callTool(serverId, t.name, args);
           // executeTool 会统一包一层 { ok, result }，这里返回裸结果；
@@ -242,6 +248,13 @@ class McpManager {
         }
       };
     }
+  }
+
+  // 查某个工具的审批模式（供 tool-runner 使用）
+  approvalFor(toolName) {
+    const { registry } = require('./tool-runner');
+    const t = registry[toolName];
+    return t && t.approval ? t.approval : null;
   }
 
   async callTool(serverId, toolName, args) {

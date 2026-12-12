@@ -44,3 +44,4 @@ tests/.tmp-*/
 tests/rules-last.json
 tests/hooks-last.json
 tests/skills-last.json
+tests/approval-last.json

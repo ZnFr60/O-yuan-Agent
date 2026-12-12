@@ -39,6 +39,7 @@ const auth = require('./core/auth');
 const checkpoint = require('./core/checkpoint');
 const compactor = require('./core/compactor');
 const rules = require('./core/rules');
+const approval = require('./core/approval');
 const mcpManager = require('./tools/mcp-manager');
 
 const ROOT = config.root();
@@ -301,6 +302,16 @@ async function handleApi(req, res, parsed) {
     } catch (e) {
       return sendJSON(res, 500, { ok: false, error: e.message });
     }
+  }
+
+  // ---- 工具审批 ----
+  if (p === '/api/approvals' && method === 'GET') {
+    return sendJSON(res, 200, { ok: true, ...approval.snapshot(), list: approval.list() });
+  }
+  if (p === '/api/approval/decide' && method === 'POST') {
+    const body = await readBody(req);
+    const r = approval.decide(body.id, body.allowed === true, body.note, body.remember === true);
+    return sendJSON(res, r.ok ? 200 : 404, r);
   }
 
   // ---- MCP 管理 ----

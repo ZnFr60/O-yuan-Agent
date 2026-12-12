@@ -26,7 +26,9 @@ function check(name, ok, detail) {
     id: 'mock',
     transport: 'stdio',
     command: process.execPath,
-    args: [mock]
+    args: [mock],
+    // 测试环境没有前端可弹审批，显式设为 auto；prompt/approve 的行为由 approval-test 覆盖
+    defaultToolApproval: 'auto'
   });
   check('连接 stdio MCP server', conn.ok === true && Array.isArray(conn.tools) && conn.tools.length === 2, {
     ok: conn.ok, tools: conn.tools, error: conn.error
