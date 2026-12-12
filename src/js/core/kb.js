@@ -70,27 +70,50 @@ class KnowledgeBase {
     }));
   }
 
-  // 检索相关片段（Worker 线程执行相似度计算）
+  // 检索相关片段
+  // 小知识库直接在主线程算：新建 Worker + 结构化克隆全部文档的开销，往往比计算本身还大。
+  // 大知识库才开 Worker，且带超时与强制回收，避免 worker 卡死把请求挂住。
   async search(query, limit) {
     if (!this.enabled) return [];
     const lim = limit || this.maxRefs;
-    const api = native.api();
     const threshold = this.threshold;
-    // 在 Worker 线程中做全部相似度计算，避免阻塞主线程
     const docs = this.documents;
-    const result = await new Promise((resolve, reject) => {
+    const chunkCount = docs.reduce((a, d) => a + d.chunks.length, 0);
+
+    let result;
+    if (chunkCount <= INLINE_CHUNK_LIMIT) {
+      result = scoreDocsInProcess(query, docs, threshold);
+    } else {
+      result = await this._searchInWorker(query, docs, threshold);
+    }
+    const scored = result.map((r) => ({ ...r, doc: docs.find((d) => d.id === r.docId) }));
+    return scored.slice(0, lim);
+  }
+
+  // 大知识库：Worker 执行，超时直接 terminate
+  _searchInWorker(query, docs, threshold) {
+    return new Promise((resolve, reject) => {
+      let worker = null;
+      let settled = false;
+      const finish = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try { if (worker) worker.terminate(); } catch (e) { /* ignore */ }
+        fn(value);
+      };
+      const timer = setTimeout(() => finish(reject, new Error('知识库检索超时(' + WORKER_TIMEOUT_MS / 1000 + 's)')), WORKER_TIMEOUT_MS);
       try {
-        const worker = new Worker(getWorkerScript(), {
+        worker = new Worker(getWorkerScript(), {
           eval: true,
           workerData: { query, docs, threshold }
         });
-        worker.on('message', resolve);
-        worker.on('error', reject);
-        worker.on('exit', (code) => { if (code !== 0) reject(new Error('KB worker exit ' + code)); });
-      } catch (e) { reject(e); }
+        worker.on('message', (m) => finish(resolve, m));
+        worker.on('error', (e) => finish(reject, e));
+      } catch (e) {
+        finish(reject, e);
+      }
     });
-    const scored = result.map((r) => ({ ...r, doc: docs.find((d) => d.id === r.docId) }));
-    return scored.slice(0, lim);
   }
 
   setEnabled(v) { this.enabled = !!v; }
@@ -98,7 +121,54 @@ class KnowledgeBase {
 }
 
 // 由 Worker 线程加载并执行的检索脚本
-// 评分 = 0.6 * 余弦相似度(字符 unigram) + 0.3 * 关键词命中 + 0.1 * 长度归一化
+// 评分 = 0.6 * 余弦相似度(字符 unigram) + 0.35 * 关键词命中 + 0.05 * 长度归一化
+// 主线程版本 scoreDocsInProcess 与此保持同一套算法，两条路径结果一致。
+const INLINE_CHUNK_LIMIT = 200;   // 片段数不超过这个值就走主线程
+const WORKER_TIMEOUT_MS = 15000;  // Worker 兜底超时
+
+function _norm(s) { return String(s || '').replace(/[\t\n\r]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase(); }
+
+function _cosine(a, b) {
+  const ua = [...a], ub = [...b];
+  if (!ua.length || !ub.length) return 0;
+  const fa = {}, fb = {};
+  for (const t of ua) fa[t] = (fa[t] || 0) + 1;
+  for (const t of ub) fb[t] = (fb[t] || 0) + 1;
+  let dot = 0, na = 0, nb = 0;
+  for (const k in fa) { dot += fa[k] * (fb[k] || 0); na += fa[k] * fa[k]; }
+  for (const k in fb) nb += fb[k] * fb[k];
+  if (!na || !nb) return 0;
+  return dot / (Math.sqrt(na) * Math.sqrt(nb));
+}
+
+function _kwMatch(q, t) {
+  const words = q.split(/[\s,，。;；:：!！?？]+/).filter(w => w.length > 1);
+  if (!words.length) return 0;
+  let hit = 0;
+  for (const w of words) if (t.includes(w)) hit++;
+  return hit / words.length;
+}
+
+function _score(q, text) {
+  const qn = _norm(q), tn = _norm(text);
+  return Math.min(1, _cosine(qn, tn) * 0.6 + _kwMatch(qn, tn) * 0.35 + (tn.length ? 0.05 : 0));
+}
+
+// 主线程检索（小知识库用）
+function scoreDocsInProcess(query, docs, threshold) {
+  const out = [];
+  for (const doc of docs) {
+    let best = 0, bestText = '';
+    for (const chunk of (doc.chunks || [])) {
+      const s = _score(query, chunk.text);
+      if (s > best) { best = s; bestText = chunk.text; }
+    }
+    if (best >= threshold) out.push({ docId: doc.id, score: best, snippet: bestText.slice(0, 1500) });
+  }
+  out.sort((a, b) => b.score - a.score);
+  return out;
+}
+
 function getWorkerScript() {
   return `
     const { parentPort, workerData } = require('worker_threads');

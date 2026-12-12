@@ -158,6 +158,8 @@ describe('provider 参数解析容错', () => {
 describe('cache LRU + TTL', () => {
   const cache = require('../src/js/core/cache');
   cache.init();
+  // 测试不依赖用户的开关：用户可能为了省内存把缓存关了，那是他的选择，不该让测试失败
+  cache.enabled = true;
 
   it('set 后能 get 到', () => {
     cache.set('k1', { v: 42 }, 60000);
