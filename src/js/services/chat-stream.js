@@ -23,6 +23,7 @@ const agentLoop = require('../core/agent-loop');
 const planMode = require('../core/plan-mode');
 const skills = require('../core/skills');
 const checkpoint = require('../core/checkpoint');
+const compactor = require('../core/compactor');
 
 class ChatStreamService {
   planWorkflow({ useRag, useSearch, hasRole, canDeliberate }) {
@@ -154,6 +155,17 @@ class ChatStreamService {
     }
 
     // ---- 历史上下文 ----
+    // 接近窗口上限时先自动压缩，否则长任务会在中途直接断
+    try {
+      const compactModel = scheduler.getPrimaryModel() || scheduler.eligibleModels()[0];
+      if (compactModel && compactor.shouldCompact(sessionId, compactModel)) {
+        emit('status', { phase: '规划', message: '上下文接近上限，正在压缩历史…', progress: 50 });
+        const cr = await compactor.compact(sessionId, compactModel);
+        if (cr.ok) emit('status', { phase: '规划', message: '已压缩 ' + cr.dropped + ' 条早期对话', progress: 52 });
+      }
+    } catch (e) {
+      logger.warn('自动压缩失败', { error: e.message });
+    }
     const historyPrompt = features.isEnabled('sessionMemory') ? sessionStore.buildHistoryPrompt(sessionId) : '';
     const roleId = hasRole ? roles.selectedRole.id : '';
     const toolNote = toolRunner.isEnabled() ? toolRunner.toolDescription() : '';

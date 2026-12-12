@@ -55,6 +55,9 @@
   "auth": {
     "riskAck": false
   },
+  "compaction": {
+    "enabled": true
+  },
   "rag": {
     "enabled": true,
     "maxRefs": 3,

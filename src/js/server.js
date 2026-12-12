@@ -37,6 +37,7 @@ const credentials = require('./core/credentials');
 const hooks = require('./core/hooks');
 const auth = require('./core/auth');
 const checkpoint = require('./core/checkpoint');
+const compactor = require('./core/compactor');
 const mcpManager = require('./tools/mcp-manager');
 
 const ROOT = config.root();
@@ -279,6 +280,26 @@ async function handleApi(req, res, parsed) {
   if (p === '/api/checkpoints/prune' && method === 'POST') {
     checkpoint.prune();
     return sendJSON(res, 200, { ok: true });
+  }
+
+  // ---- 上下文压缩 ----
+  if (p === '/api/compact/status' && method === 'GET') {
+    const q = url.parse(req.url, true).query;
+    const sid = q.sessionId || 'default';
+    const m = scheduler.getPrimaryModel() || scheduler.eligibleModels()[0];
+    return sendJSON(res, 200, { ok: true, sessionId: sid, ...compactor.status(sid, m) });
+  }
+  if (p === '/api/compact' && method === 'POST') {
+    const body = await readBody(req);
+    const sid = body.sessionId || 'default';
+    const m = scheduler.getPrimaryModel() || scheduler.eligibleModels()[0];
+    if (!m) return sendJSON(res, 400, { ok: false, error: '没有可用模型' });
+    try {
+      const r = await compactor.compact(sid, m);
+      return sendJSON(res, r.ok ? 200 : 400, r);
+    } catch (e) {
+      return sendJSON(res, 500, { ok: false, error: e.message });
+    }
   }
 
   // ---- MCP 管理 ----

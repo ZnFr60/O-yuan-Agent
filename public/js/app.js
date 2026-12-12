@@ -1028,6 +1028,15 @@ function init() {
     sendMessage();
   });
 
+  // 手动压缩上下文
+  $('#compact-btn').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/compact', { method: 'POST', body: { sessionId: state.sessionId } });
+      toast(r.ok ? ('已压缩 ' + r.dropped + ' 条早期对话') : (r.error || '无需压缩'));
+      loadStatus();
+    } catch (e) { toast('压缩失败: ' + e.message); }
+  });
+
   // 回滚：事件委托，避免每条消息重复绑定
   $('#messages').addEventListener('click', async (e) => {
     const btn = e.target.closest && e.target.closest('.restore-btn');

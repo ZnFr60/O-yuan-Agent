@@ -37,6 +37,7 @@ tests/last-run.json
 tests/smoke-last.json
 tests/mcp-last.json
 tests/checkpoint-last.json
+tests/compactor-last.json
 tests/.tmp-*/
 
 .npmrc

@@ -302,11 +302,38 @@ class SessionStore {
     return lines.join('\n');
   }
 
+  // 写入压缩摘要（由 compactor 调用）：摘要 + 关键状态，替换掉更早的原始消息
+  applySummary(id, summary) {
+    const s = this.get(id);
+    s.summary = summary || null;
+    s.summaryAt = Date.now();
+    this.save();
+    return s.summary;
+  }
+
+  // 丢弃最旧的 n 条消息（压缩后调用），保留最近对话原文
+  dropOldHistory(id, n) {
+    const s = this.get(id);
+    if (!s.history || n <= 0) return 0;
+    const dropped = s.history.splice(0, Math.min(n, s.history.length));
+    this.save();
+    return dropped.length;
+  }
+
   // 生成注入系统提示的历史上下文块（不截断单条消息，保留完整内容）
+  // 有摘要时先注入摘要 + 关键状态，再拼接最近对话原文
   buildHistoryPrompt(id) {
     const s = this.get(id);
-    if (!s.history.length) return '';
-    let lines = '[对话历史]\n';
+    let lines = '';
+    if (s.summary && s.summary.text) {
+      lines += '[会话摘要（更早的对话已压缩）]\n' + s.summary.text + '\n';
+      if (s.summary.files && s.summary.files.length) lines += '涉及文件: ' + s.summary.files.slice(0, 20).join(', ') + '\n';
+      if (s.summary.openTasks && s.summary.openTasks.length) lines += '未完成: ' + s.summary.openTasks.slice(0, 10).join('; ') + '\n';
+      if (s.summary.constraints && s.summary.constraints.length) lines += '约束: ' + s.summary.constraints.slice(0, 10).join('; ') + '\n';
+      lines += '\n';
+    }
+    if (!s.history.length) return lines;
+    lines += '[最近对话]\n';
     for (const h of s.history) {
       const content = String(h.content || '');
       // 单条消息最多保留 3000 字符，超长的标注截断
