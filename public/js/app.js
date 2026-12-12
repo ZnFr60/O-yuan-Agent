@@ -232,14 +232,34 @@ function clearEmptyState() {
   if (el) el.remove();
 }
 
+// 长任务侧栏：已用来源（不是百分比，是实际查过的东西）
+function renderSources(items) {
+  const box = $('#wf-sources');
+  if (!box) return;
+  if (!items || !items.length) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const typeName = { web: '网页', page: '抓取', kb: '知识库' };
+  box.innerHTML = '<div class="wf-sources-title">已用来源 · ' + items.length + '</div>' +
+    items.map(s => {
+      const label = typeName[s.type] || '来源';
+      const href = /^kb:/.test(String(s.url)) ? '' : escapeHtml(s.url);
+      const title = escapeHtml(String(s.title || s.url || ''));
+      return '<div class="wf-source"><span class="wf-source-type">' + label + '</span>' +
+        (href ? '<a href="' + href + '" target="_blank" rel="noopener noreferrer">' + title + '</a>'
+              : '<span>' + title + '</span>') + '</div>';
+    }).join('');
+}
+
 // ---------- 工作流面板 ----------
 let wfState = { active: false, phases: [], phaseIdx: 0, tools: {} };
 
 function showWorkflow() {
-  wfState = { active: true, phases: [], phaseIdx: 0, tools: {} };
+  wfState = { active: true, phases: [], phaseIdx: 0, tools: {}, sources: [] };
   $('#workflow-panel').classList.remove('hidden');
   $('#wf-phases').innerHTML = '';
   $('#wf-tools').innerHTML = '';
+  const src = $('#wf-sources');
+  if (src) { src.innerHTML = ''; src.classList.add('hidden'); }
 }
 
 function hideWorkflow() { $('#workflow-panel').classList.add('hidden'); }
@@ -355,6 +375,7 @@ function setSendMode(mode) {
   btn.innerHTML = icon(mode === 'stop' ? 'stop' : 'send');
   btn.title = mode === 'stop' ? '停止生成' : '发送';
   btn.classList.toggle('is-stop', mode === 'stop');
+  state.running = mode === 'stop';
 }
 
 async function stopRun() {
@@ -472,6 +493,13 @@ async function sendMessage() {
   const input = $('#input');
   const text = input.value.trim();
   if (!text) return;
+  // 中途插话：agent 还在跑时，确认后打断当前任务并立刻发出新指令
+  if (state.running) {
+    if (!window.confirm('当前任务还在运行。\n\n打断它并发送新指令？')) return;
+    await stopRun();
+    await new Promise(r => setTimeout(r, 250));
+    input.value = text;
+  }
   input.value = '';
   autoResize();
   clearEmptyState();
@@ -523,6 +551,8 @@ async function sendMessage() {
             return '<div class="todo-step ' + cls + '"><span class="todo-idx">' + mark + '</span><span class="todo-text">' + escapeHtml(s.text) + '</span></div>';
           }).join('');
         $('#messages').scrollTop = ('#messages').scrollHeight;
+      } else if (event === 'sources') {
+        renderSources(data.items || []);
       } else if (event === 'heartbeat') {
         // 心跳保持连接
       } else if (event === 'status') {

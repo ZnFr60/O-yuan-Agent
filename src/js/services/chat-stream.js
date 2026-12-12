@@ -180,6 +180,7 @@ class ChatStreamService {
     let strategy = 'single';
     let turnTokens = 0;
     let lastCheckpointId = null;
+    let turnSources = [];
     let contributors = [];
     let toolCalls = [];
     let reasoningText = '';
@@ -339,6 +340,17 @@ class ChatStreamService {
             const err = String((result && result.error) || '失败').slice(0, 80);
             detail = toolName + ' 失败: ' + err + (elapsedMs != null ? ' · ' + toolSummary.formatDuration(elapsedMs) : '');
           }
+          // 收集「已用来源」：搜索结果的 URL、抓取过的页面、知识库片段
+          try {
+            const srcs = extractSources(toolName, result);
+            if (srcs.length) {
+              let changed = false;
+              for (const s of srcs) {
+                if (!turnSources.some(x => x.url === s.url)) { turnSources.push(s); changed = true; }
+              }
+              if (changed) emit('sources', { items: turnSources.slice(0, 30) });
+            }
+          } catch (e) { /* 来源提取失败不影响主流程 */ }
           emit('tool_call', { tool: toolName, status: 'done', detail, error: result && !result.ok ? result.error : undefined, elapsedMs });
         },
         onThink: (text) => {
@@ -451,6 +463,25 @@ class ChatStreamService {
     emit('done', { text: finalText, strategy, contributors, mode: canDeliberate ? 'deliberation' : 'single', sessionId, toolCalls, reasoning: reasoningText || undefined, todoSteps: todoSteps || undefined, checkpointId: lastCheckpointId || undefined });
     approval.clearEmitter();
   }
+}
+
+// 从工具结果中提取「已用来源」，用于长任务侧栏
+function extractSources(toolName, result) {
+  const out = [];
+  const r = result && (result.result != null ? result.result : result);
+  if (!r) return out;
+  if (toolName === 'web_search' && Array.isArray(r)) {
+    for (const item of r.slice(0, 10)) {
+      if (item && item.url) out.push({ type: 'web', title: String(item.title || item.url).slice(0, 120), url: String(item.url) });
+    }
+  } else if (toolName === 'web_fetch' && r.url) {
+    out.push({ type: 'page', title: String(r.finalUrl || r.url).slice(0, 120), url: String(r.finalUrl || r.url) });
+  } else if (toolName === 'kb_query' && Array.isArray(r)) {
+    for (const item of r.slice(0, 10)) {
+      if (item) out.push({ type: 'kb', title: String(item.docId || item.snippet || '知识库片段').slice(0, 80), url: 'kb:' + (item.docId || '') });
+    }
+  }
+  return out;
 }
 
 // 读取项目指令文件（兼容 AGENTS.md 约定）：仓库根 / 当前工作目录，上限 32KB
