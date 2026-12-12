@@ -106,6 +106,9 @@ function serveStatic(res, pathname) {
   });
 }
 
+// 运行中的对话任务（sessionId -> { aborted }），供「停止」按钮中断 agent loop
+const activeRuns = new Map();
+
 async function handleApi(req, res, parsed) {
   const p = parsed.pathname;
   const method = req.method;
@@ -155,6 +158,11 @@ async function handleApi(req, res, parsed) {
   if (p === '/api/chat/stream' && method === 'POST') {
     const body = await readBody(req);
     const msg = body.message || '';
+    const sid = body.sessionId || 'default';
+    const runEntry = { aborted: false, startedAt: Date.now() };
+    activeRuns.set(sid, runEntry);
+    // 实时读取 aborted 状态，agent-loop 每步都会检查
+    const signal = { get aborted() { return runEntry.aborted; } };
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache',
@@ -166,13 +174,25 @@ async function handleApi(req, res, parsed) {
       res.write('data: ' + JSON.stringify(data) + '\n\n');
     };
     try {
-      await chatStream.handleStream(msg, { ...g, sessionId: body.sessionId }, emit);
+      await chatStream.handleStream(msg, { ...g, sessionId: body.sessionId }, emit, signal);
     } catch (e) {
       logger.error('流式聊天失败', { error: e.message });
       emit('error', { error: e.message });
+    } finally {
+      if (activeRuns.get(sid) === runEntry) activeRuns.delete(sid);
     }
     res.end();
     return;
+  }
+  // 停止正在运行的对话
+  if (p === '/api/chat/stop' && method === 'POST') {
+    const body = await readBody(req);
+    const sid = body.sessionId || 'default';
+    const entry = activeRuns.get(sid);
+    if (!entry) return sendJSON(res, 200, { ok: false, error: '没有运行中的任务' });
+    entry.aborted = true;
+    logger.info('用户请求停止对话', { sessionId: sid });
+    return sendJSON(res, 200, { ok: true, stopped: true });
   }
   if (p === '/api/chat' && method === 'POST') {
     const body = await readBody(req);

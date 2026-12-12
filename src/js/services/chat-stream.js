@@ -88,7 +88,7 @@ class ChatStreamService {
       ok.map(a => '【' + a.name + '】\n' + a.text.slice(0, 1500)).join('\n\n');
   }
 
-  async handleStream(message, session, emit) {
+  async handleStream(message, session, emit, signal) {
     const sessionId = (session && session.sessionId) || 'default';
     const thinkLevel = config.get(['think', 'level']) != null ? config.get(['think', 'level']) : 5;
     const useRag = config.get(['rag', 'enabled']) && kb.enabled;
@@ -241,20 +241,42 @@ class ChatStreamService {
       if (!toolRunner.isEnabled() || !toolRunner.toolSchemas().length) return false;
 
       const loadedSkills = skills.loadedContent ? skills.loadedContent() : '';
+      // 项目指令文件（AGENTS.md 兼容）：写进系统提示，避免每次重复交代规范
+      const projectDoc = readProjectInstructions();
       // 工具优先级必须写明：否则模型写文件也会去 run_command 拼 PowerShell，既脆弱又难排查
-      const sysContent = '你是O-yuan助手，可以调用工具完成任务。工具使用优先级（按顺序遵守）：'
-        + '1) 写文件用 write_file（新建或整体覆盖），不要用 run_command 拼 shell 重定向；'
-        + '2) 改文件用 edit_file（精确字符串替换），不要用 run_command + sed/PowerShell 做替换；'
-        + '3) 读文件用 read_file（大文件用 offset/limit 分块）；'
-        + '4) 列目录用 list_dir，按模式找文件用 glob；'
-        + '5) 搜文件内容用 search_files；'
-        + '6) 只有以上工具做不了的事（运行脚本/程序、查询系统状态）才用 run_command；'
-        + '7) 看屏幕用 gui_screenshot；联网搜索用 web_search；查知识库用 kb_query；生成图片用 generate_image；委派独立任务用 subagent；分阶段编排用 workflow；加载技能用 load_skill。'
-        + '调用工具后你会收到结果，请根据结果继续推理，直到任务完成并给出最终回答。'
-        + (extraSystem ? '\n\n' + extraSystem : '')
-        + (basePrompt ? '\n\n' + basePrompt : '')
-        + (loadedSkills ? '\n\n[已加载技能指令]\n' + loadedSkills : '')
-        + (planMode.isActive() ? '\n\n' + planMode.guidance() : '');
+      const sysContent = [
+        '你是 O-yuan（启原），一个可以调用工具完成实际任务的智能体。',
+        '',
+        '【工作方式】',
+        '- 先了解现状再动手：不确定文件内容就 read_file 读，不确定目录结构就 list_dir/glob 看。',
+        '- 改代码要最小化：优先用 edit_file 精确替换，不要整文件覆盖。',
+        '- 多步任务先列计划再执行；每步做完就验证，不要攒到最后。',
+        '- 命令执行后检查 exitCode 与 stderr；失败先读错误信息再决定怎么改，不要重复同一条命令。',
+        '- 不要编造文件内容、命令输出或执行结果。没验证过的，就明说没验证。',
+        '',
+        '【工具选择（严格按此优先级）】',
+        '1. 写文件 → write_file；改文件 → edit_file；读文件 → read_file（大文件用 offset/limit 分块）',
+        '2. 列目录 → list_dir；按模式找文件 → glob；搜文件内容 → search_files',
+        '3. 只有上面做不了的事（运行脚本、查系统状态、调外部程序）才用 run_command',
+        '4. 看屏幕 → gui_screenshot；联网搜索 → web_search；查知识库 → kb_query',
+        '5. 生成图片 → generate_image；委派独立任务 → subagent；分阶段编排 → workflow；加载技能 → load_skill',
+        '6. 外部 MCP 工具名为 mcp_<server>_<tool>，能力由外部 server 提供，调用前先确认参数',
+        '',
+        '【输出规范】',
+        '- 直接给结论，不要复述用户提问。',
+        '- 代码块标注语言；文件路径用反引号包裹。',
+        '- 不要用 emoji 当结构标记。',
+        '- 失败时写清「哪一步失败、错误是什么、下一步建议」。',
+        '',
+        '【边界】',
+        '- 操作受三级权限管控；被拒绝的操作不要尝试绕过。',
+        '- 工具结果被截断时会给出落盘路径，需要全文就自己 read_file 读，不要靠猜测补全。',
+        projectDoc ? '\n【项目指令（来自 ' + projectDoc.path + '）】\n' + projectDoc.text : '',
+        extraSystem ? '\n' + extraSystem : '',
+        basePrompt ? '\n' + basePrompt : '',
+        loadedSkills ? '\n[已加载技能指令]\n' + loadedSkills : '',
+        planMode.isActive() ? '\n' + planMode.guidance() : ''
+      ].filter(Boolean).join('\n');
 
       let firstToken = true;
       let stepIdx = 0;
@@ -298,7 +320,8 @@ class ChatStreamService {
         },
         onHeartbeat: (phase) => {
           emit('heartbeat', { phase, t: Date.now() });
-        }
+        },
+        signal: signal || null
       });
 
       // 检查错误
@@ -394,6 +417,28 @@ class ChatStreamService {
 
     emit('done', { text: finalText, strategy, contributors, mode: canDeliberate ? 'deliberation' : 'single', sessionId, toolCalls, reasoning: reasoningText || undefined, todoSteps: todoSteps || undefined });
   }
+}
+
+// 读取项目指令文件（兼容 AGENTS.md 约定）：仓库根 / 当前工作目录，上限 32KB
+const MAX_PROJECT_DOC_BYTES = 32 * 1024;
+function readProjectInstructions() {
+  try {
+    const fs = require('fs');
+    const path = require('path');
+    const candidates = [
+      path.join(process.cwd(), 'AGENTS.md'),
+      path.join(config.root(), 'AGENTS.md')
+    ];
+    for (const f of candidates) {
+      if (!fs.existsSync(f)) continue;
+      let text = fs.readFileSync(f, 'utf8');
+      if (Buffer.byteLength(text, 'utf8') > MAX_PROJECT_DOC_BYTES) {
+        text = text.slice(0, MAX_PROJECT_DOC_BYTES) + '\n...[AGENTS.md 超过 32KB，已截断]';
+      }
+      return { path: f, text };
+    }
+  } catch (e) { /* 读不到就当没有项目指令 */ }
+  return null;
 }
 
 function chunkText(text, size) {

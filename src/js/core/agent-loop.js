@@ -4,21 +4,45 @@
 'use strict';
 const logger = require('./logger');
 const config = require('./config');
+const fs = require('fs');
+const path = require('path');
 const provider = require('../deliberation/provider');
 const toolRunner = require('../tools/tool-runner');
 const hooks = require('./hooks');
 
 const DEFAULT_MAX_STEPS = 50;
 const DEFAULT_MAX_TOKENS = 4096;
-const MAX_TOOL_RESULT_CHARS = 4000; // 单个工具结果回填模型的最大字符数（防上下文爆炸）
+const MAX_TOOL_RESULT_CHARS = 8000; // 单条工具结果回填模型的最大字符数
+const SPILL_PREVIEW_CHARS = 2000;   // 落盘后仍回填给模型的预览长度
 const MAX_RETRY_ON_ERROR = 1; // 模型调用失败时重试次数
 
 class AgentLoop {
-  // 截断工具结果，防止上下文爆炸
+  // 超长工具结果：落盘 + 只回填预览，避免一次 web_fetch 吃掉半个上下文窗口。
+  // 模型需要全文时可以用 read_file 自己分段读——这比直接截断丢弃信息更可靠。
+  _spill(text) {
+    try {
+      const dir = path.join(config.root(), 'logs', 'spill');
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, 'tool-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.txt');
+      fs.writeFileSync(file, text, 'utf8');
+      return { file, bytes: Buffer.byteLength(text, 'utf8') };
+    } catch (e) {
+      logger.warn('工具结果落盘失败', { error: e.message });
+      return null;
+    }
+  }
+
+  // 截断工具结果，防止上下文爆炸（超限则落盘）
   _truncate(text, maxLen = MAX_TOOL_RESULT_CHARS) {
     if (!text) return text;
     const s = String(text);
     if (s.length <= maxLen) return s;
+    const spilled = this._spill(s);
+    if (spilled) {
+      return s.slice(0, SPILL_PREVIEW_CHARS) +
+        '\n\n...[输出过长，完整内容已落盘] 共 ' + spilled.bytes + ' 字节，文件: ' + spilled.file +
+        '\n需要完整内容时，用 read_file 分段读取该文件（每次读 200 行以内）。';
+    }
     return s.slice(0, maxLen) + '\n...[结果过长，已截断，共 ' + s.length + ' 字符]';
   }
 

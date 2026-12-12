@@ -734,6 +734,12 @@ textarea::placeholder, input::placeholder { color: var(--text-faint); }
 .send-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(34, 197, 94, 0.34); }
 .send-btn:active { transform: scale(0.96); }
 .send-btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; transform: none; }
+.send-btn.is-stop {
+  background: var(--err);
+  color: #1A0606;
+  box-shadow: 0 4px 16px rgba(248, 113, 113, 0.3);
+}
+.send-btn.is-stop:hover { box-shadow: 0 8px 22px rgba(248, 113, 113, 0.38); }
 
 .composer-actions {
   display: flex; align-items: center; gap: 8px;

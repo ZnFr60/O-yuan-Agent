@@ -346,6 +346,29 @@ function createCommandCard({ name, state, summary, detail }) {
 }
 
 // ---------- 发送（流式） ----------
+let currentAbort = null;
+
+function setSendMode(mode) {
+  const btn = $('#send-btn');
+  if (!btn) return;
+  btn.dataset.mode = mode;
+  btn.innerHTML = icon(mode === 'stop' ? 'stop' : 'send');
+  btn.title = mode === 'stop' ? '停止生成' : '发送';
+  btn.classList.toggle('is-stop', mode === 'stop');
+}
+
+async function stopRun() {
+  if (currentAbort) { try { currentAbort.abort(); } catch (e) { /* ignore */ } }
+  try {
+    await fetch('/api/chat/stop', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: state.sessionId })
+    });
+  } catch (e) { /* ignore */ }
+  toast('已停止');
+}
+
 async function sendMessage() {
   const input = $('#input');
   const text = input.value.trim();
@@ -356,12 +379,14 @@ async function sendMessage() {
   addMessage(text, 'user', { role: '我' });
   showWorkflow();
   addTyping();
-  $('#send-btn').disabled = true;
+  setSendMode('stop');
+  currentAbort = new AbortController();
   try {
     const res = await fetch('/api/chat/stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text, sessionId: state.sessionId, modelId: $('#model-select')?.value || '' })
+      body: JSON.stringify({ message: text, sessionId: state.sessionId, modelId: $('#model-select')?.value || '' }),
+      signal: currentAbort.signal
     });
     if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
     const reader = res.body.getReader();
@@ -535,9 +560,16 @@ async function sendMessage() {
   } catch (e) {
     $('#typing').remove();
     hideWorkflow();
-    if (e.message !== 'AUTH_REQUIRED') addSystem('请求失败: ' + e.message, 'error');
+    if (e.name === 'AbortError') {
+      // 用户主动停止：保留已生成内容，不按错误处理
+      if (!finalText && modelBody) modelBody.innerHTML = '<p>（已停止）</p>';
+      addSystem('已停止生成', 'system');
+    } else if (e.message !== 'AUTH_REQUIRED') {
+      addSystem('请求失败: ' + e.message, 'error');
+    }
   } finally {
-    $('#send-btn').disabled = false;
+    setSendMode('send');
+    currentAbort = null;
     loadStatus();
   }
 }
@@ -982,7 +1014,10 @@ function init() {
   };
   $('#modal-close').addEventListener('click', closeSettings);
   $('#settings-modal').addEventListener('click', (e) => { if (e.target === $('#settings-modal')) closeSettings(); });
-  $('#send-btn').addEventListener('click', sendMessage);
+  $('#send-btn').addEventListener('click', () => {
+    if ($('#send-btn').dataset.mode === 'stop') { stopRun(); return; }
+    sendMessage();
+  });
   $('#input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
   });
