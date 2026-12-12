@@ -1196,7 +1196,9 @@ async function saveNet() {
 }
 
 // ---------- 初始化 ----------
-function init() {
+async function init() {
+  // 兜底：无论初始化是否出错，8 秒后一定撤掉启动遮罩，避免卡在加载页
+  setTimeout(() => { try { hideBootLoader(); } catch (e) {} }, 8000);
   applyTheme(state.theme);
   loadBgPref();
 
@@ -1528,12 +1530,26 @@ function init() {
     } catch(e){ toast('保存失败: '+e.message); }
   });
 
-  // 首次加载
-  loadStatus();
-  loadSessionHistory();
+  // 首次加载：等状态和历史回来再露出界面，最多等 5 秒兜底
+  const bootStart = Date.now();
+  await Promise.race([
+    Promise.all([loadStatus(), loadSessionHistory()]),
+    new Promise(r => setTimeout(r, 5000))
+  ]);
+  // 本地服务通常几十毫秒就返回，启动动画一闪而过等于没有；给个最小停留时间
+  const elapsed = Date.now() - bootStart;
+  if (elapsed < 700) await new Promise(r => setTimeout(r, 700 - elapsed));
   autoResize();
   renderEmptyState();
   setupSelectionReply();
+  hideBootLoader();
+}
+
+function hideBootLoader() {
+  const el = document.getElementById('boot-loader');
+  if (!el) return;
+  el.classList.add('done');
+  setTimeout(() => { try { el.remove(); } catch (e) {} }, 700);
 }
 
 document.addEventListener('DOMContentLoaded', init);
