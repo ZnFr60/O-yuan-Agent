@@ -428,8 +428,8 @@ body[data-sidebar="right"] .mobile-only { display: none; }
   pointer-events: none;
   z-index: 0;
   opacity: 1;
-  -webkit-mask-image: radial-gradient(circle at center, #000 38%, transparent 74%);
-  mask-image: radial-gradient(circle at center, #000 38%, transparent 74%);
+  -webkit-mask-image: radial-gradient(circle at center, #000 22%, rgba(0,0,0,0.55) 52%, transparent 80%);
+  mask-image: radial-gradient(circle at center, #000 22%, rgba(0,0,0,0.55) 52%, transparent 80%);
 }
 
 .empty-state > *:not(.empty-mosaic) { position: relative; z-index: 1; }

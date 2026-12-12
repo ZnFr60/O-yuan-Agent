@@ -209,7 +209,7 @@ const EMPTY_PROMPTS = [
 // 用 logo 采样成方块网格，做缓慢呼吸的马赛克背景
 function startMosaic(canvas, src, grid) {
   if (!canvas || !canvas.getContext) return;
-  const GRID = grid || 18;
+  const GRID = grid || 96;
   const ctx = canvas.getContext('2d');
   const img = new Image();
   let raf = null;
@@ -230,12 +230,19 @@ function startMosaic(canvas, src, grid) {
     for (let y = 0; y < GRID; y++) {
       for (let x = 0; x < GRID; x++) {
         const a = data[(y * GRID + x) * 4 + 3] / 255;
-        if (a > 0.1) cells.push({ x, y, a, phase: Math.random() * Math.PI * 2 });
+        // 全部格子都参与：logo 区域 a 高（更亮），其余 a 为 0（只有波动）
+        cells.push({ x, y, a, phase: Math.random() * Math.PI * 2 });
       }
     }
 
+    let lastFrame = 0;
     const draw = (t) => {
       if (stopped) return;
+      raf = requestAnimationFrame(draw);
+      // 格子多，限到约 30fps，省电也够顺
+      if (t - lastFrame < 33) return;
+      lastFrame = t;
+
       const dpr = window.devicePixelRatio || 1;
       const size = canvas.clientWidth || 360;
       if (canvas.width !== Math.floor(size * dpr)) {
@@ -246,14 +253,42 @@ function startMosaic(canvas, src, grid) {
       ctx.clearRect(0, 0, size, size);
       const cell = size / GRID;
       const time = t / 1000;
+      const cx = GRID / 2, cy = GRID / 2;
+      // 按亮度分桶设置 fillStyle，减少样式切换；桶多一些避免出现亮度带
+      const BUCKETS = 12;
+      const buckets = [];
+      for (let i = 0; i < BUCKETS; i++) buckets.push([]);
+
       for (const c of cells) {
-        const pulse = 0.5 + 0.5 * Math.sin(time * 0.7 + c.phase);
-        const alpha = c.a * (0.07 + pulse * 0.22);
-        ctx.fillStyle = 'rgba(255,255,255,' + alpha.toFixed(3) + ')';
-        const inset = cell * 0.1;
-        ctx.fillRect(c.x * cell + inset, c.y * cell + inset, cell - inset * 2, cell - inset * 2);
+        const dx = c.x - cx + 0.5;
+        const dy = c.y - cy + 0.5;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const wave = Math.sin(dist * 0.5 - time * 1.5);
+        const breathe = Math.sin(time * 0.5 + c.phase * 0.2) * 0.5 + 0.5;
+        const scanPhase = Math.sin(c.y * 0.35 - time * 0.8);
+        const scan = scanPhase > 0.93 ? (scanPhase - 0.93) * 6 : 0;
+
+        const ambient = 0.008 + (wave * 0.5 + 0.5) * 0.038;
+        const shape = c.a * (0.12 + breathe * 0.09);
+        const alpha = ambient + shape + scan * 0.18;
+        if (alpha <= 0.006) continue;
+
+        const b = Math.min(BUCKETS - 1, Math.floor(alpha / 0.42 * BUCKETS));
+        buckets[b].push(c, wave);
       }
-      raf = requestAnimationFrame(draw);
+
+      for (let b = 0; b < BUCKETS; b++) {
+        const list = buckets[b];
+        if (!list.length) continue;
+        const a = Math.min(0.85, (b + 1) / BUCKETS * 0.42);
+        ctx.fillStyle = 'rgba(255,255,255,' + a.toFixed(3) + ')';
+        for (let i = 0; i < list.length; i += 2) {
+          const c = list[i];
+          const wave = list[i + 1];
+          const grow = cell * (0.10 + (wave * 0.5 + 0.5) * 0.10);
+          ctx.fillRect(c.x * cell + grow, c.y * cell + grow, cell - grow * 2, cell - grow * 2);
+        }
+      }
     };
     raf = requestAnimationFrame(draw);
   };
