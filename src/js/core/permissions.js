@@ -11,6 +11,11 @@ const LEVELS = { none: 0, medium: 1, full: 2 };
 //   none   - 仅工作区内操作；可执行不涉及系统底层的安全命令
 //   medium - 可访问所有目录；可运行高级 Shell；可增删文件
 //   full   - 最高级别：任意命令、任意文件读写、修改系统配置
+//
+// ⚠ 注意：workspaceRead / workspaceWrite 目前是**预留能力**，没有任何工具检查它们。
+//   文件工具（write_file / edit_file / read_file）判定用的是 fileRead / fileWrite，
+//   所以 medium 实际上能读写任意路径。要实现真正的工作区隔离，需要在
+//   permissions.canWritePath() 与文件工具里接上路径判定。
 const CAPABILITIES = {
   none: {
     llmChat: true,
