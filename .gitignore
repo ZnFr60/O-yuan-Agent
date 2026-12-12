@@ -53,3 +53,4 @@ desktop/*.pdb
 # logo 原图（生成用，体积大）
 public/assets/logo-src.png
 tests/kb-last.json
+tests/roles-last.json

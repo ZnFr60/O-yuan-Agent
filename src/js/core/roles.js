@@ -223,10 +223,36 @@ class RoleManager {
       const v = updates[key] != null ? updates[key] : role[key];
       return v ? '## ' + label + '\n' + v + '\n\n' : '';
     };
-    const md = '# ' + (updates.name || role.name) + '\n\n'
+
+    // 读原文：保留用户手写的自定义小节（不认识的标题原样带回），并先做备份
+    const KNOWN = new Set(['形象', '语气', '问候语', '回答风格', '行为准则', '禁止行为', '背景设定']);
+    const customSections = [];
+    let raw = '';
+    try {
+      if (fs.existsSync(file)) {
+        raw = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+        const parts = raw.split(/^## /m);
+        for (let i = 1; i < parts.length; i++) {
+          const nl = parts[i].indexOf('\n');
+          const title = (nl > -1 ? parts[i].slice(0, nl) : parts[i]).trim();
+          if (title && !KNOWN.has(title)) {
+            customSections.push({ title, body: (nl > -1 ? parts[i].slice(nl + 1) : '').trim() });
+          }
+        }
+      }
+    } catch (e) { /* 读失败就当没有自定义小节 */ }
+    try {
+      if (raw) fs.copyFileSync(file, file + '.bak');
+    } catch (e) { /* 备份失败不阻断更新 */ }
+
+    let md = '# ' + (updates.name || role.name) + '\n\n'
       + sec('appearance', '形象') + sec('tone', '语气') + sec('greeting', '问候语')
       + sec('style', '回答风格') + sec('rules', '行为准则') + sec('forbidden', '禁止行为')
       + sec('background', '背景设定');
+    // 把原文件里不认识的小节追加回去，避免编辑一次就丢掉用户写的东西
+    for (const s of customSections) {
+      md += '## ' + s.title + '\n' + s.body + '\n\n';
+    }
     fs.writeFileSync(file, md, 'utf8');
     this.reload();
     return file;
