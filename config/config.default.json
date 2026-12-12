@@ -50,7 +50,12 @@
     "blacklist": []
   },
   "permissions": {
-    "global": "medium"
+    "global": "medium",
+    "rules": {
+      "deny": [],
+      "ask": [],
+      "allow": []
+    }
   },
   "auth": {
     "riskAck": false

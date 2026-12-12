@@ -7,6 +7,7 @@ const permissions = require('../core/permissions');
 const features = require('../core/features');
 const config = require('../core/config');
 const checkpoint = require('../core/checkpoint');
+const rules = require('../core/rules');
 
 const registry = {
   gui_screenshot: {
@@ -437,7 +438,7 @@ function inferType(desc) {
 //   2. 对象定义（推荐）：{ command: { type: 'string', description: '要执行的命令', required: true } }
 function toolSchemas() {
   if (!features.isEnabled('toolCalling')) return [];
-  return Object.entries(registry).map(([name, t]) => {
+  return rules.filterSchemas(Object.entries(registry).map(([name, t]) => {
     // 外部工具（如 MCP server 拉来的）自带完整 JSON Schema，直接透传，避免简化格式丢嵌套
     if (t.rawSchema) {
       return {
@@ -477,14 +478,27 @@ function toolSchemas() {
         parameters: { type: 'object', properties, required }
       }
     };
-  });
+  }));
 }
 
 async function executeTool(name, args) {
   const tool = registry[name];
   if (!tool) return { ok: false, error: '未知工具: ' + name };
-  if (tool.needsPermission && !permissions.can(tool.needsPermission)) {
-    return { ok: false, error: '权限不足: ' + name + ' 需要 ' + tool.needsPermission + '(当前' + permissions.effective + ')' };
+
+  // 规则引擎优先：deny 一票否决；allow 跳过三级权限；ask 退回权限判定并标记待审批
+  const verdict = rules.evaluate(name, args || {});
+  if (verdict.decision === 'deny') {
+    logger.warn('工具被权限规则拒绝', { tool: name, rule: verdict.rule });
+    return { ok: false, error: '已被权限规则拒绝（规则: ' + verdict.rule + '）', ruleDenied: true };
+  }
+  if (verdict.decision !== 'allow' && tool.needsPermission && !permissions.can(tool.needsPermission)) {
+    const needApproval = verdict.decision === 'ask';
+    return {
+      ok: false,
+      error: (needApproval ? '需要审批且当前权限不足' : '权限不足') + ': ' + name + ' 需要 ' + tool.needsPermission + '(当前' + permissions.effective + ')',
+      needsApproval: needApproval,
+      rule: verdict.rule || undefined
+    };
   }
   try {
     // 写文件之前打快照：回滚时能还原到「这轮对话之前」的状态

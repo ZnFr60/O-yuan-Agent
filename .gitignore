@@ -41,3 +41,4 @@ tests/compactor-last.json
 tests/.tmp-*/
 
 .npmrc
+tests/rules-last.json

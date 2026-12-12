@@ -38,6 +38,7 @@ const hooks = require('./core/hooks');
 const auth = require('./core/auth');
 const checkpoint = require('./core/checkpoint');
 const compactor = require('./core/compactor');
+const rules = require('./core/rules');
 const mcpManager = require('./tools/mcp-manager');
 
 const ROOT = config.root();
@@ -519,7 +520,20 @@ async function handleApi(req, res, parsed) {
 
   // ---- 权限 ----
   if (p === '/api/permissions' && method === 'GET') {
-    return sendJSON(res, 200, { effective: permissions.effective, configured: config.get(['permissions','global']), caps: permissions.capabilities() });
+    return sendJSON(res, 200, { effective: permissions.effective, configured: config.get(['permissions','global']), caps: permissions.capabilities(), rules: rules.summary() });
+  }
+  // 权限规则：deny → ask → allow，裸工具名 deny 会把工具从模型上下文摘除
+  if (p === '/api/rules' && method === 'GET') {
+    return sendJSON(res, 200, { ok: true, ...rules.summary() });
+  }
+  if (p === '/api/rules' && method === 'POST') {
+    const body = await readBody(req);
+    const clean = (v) => (Array.isArray(v) ? v.map(String).filter(Boolean).slice(0, 200) : []);
+    const next = { deny: clean(body.deny), ask: clean(body.ask), allow: clean(body.allow) };
+    config.set(['permissions', 'rules'], next);
+    rules.invalidate();
+    logger.info('权限规则已更新', { deny: next.deny.length, ask: next.ask.length, allow: next.allow.length });
+    return sendJSON(res, 200, { ok: true, ...rules.summary() });
   }
   if (p === '/api/blacklist/reset' && method === 'POST') {
     scheduler.resetBlacklist();
