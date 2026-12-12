@@ -527,6 +527,81 @@ async function exportSession(fmt) {
   }
 }
 
+// ---------- 命令面板 ----------
+const PALETTE_COMMANDS = [
+  { id: 'new', label: '新会话', icon: 'plus', hint: 'Ctrl+N', run: () => $('#new-session-btn').click() },
+  { id: 'settings', label: '打开设置', icon: 'settings', hint: 'Ctrl+,', run: () => openSettings() },
+  { id: 'theme', label: '切换深浅主题', icon: 'moon', run: () => $('#theme-toggle').click() },
+  { id: 'compact', label: '压缩上下文', icon: 'layers', run: () => $('#compact-btn').click() },
+  { id: 'export-md', label: '导出会话（Markdown）', icon: 'download', run: () => exportSession('md') },
+  { id: 'export-json', label: '导出会话（JSON）', icon: 'download', run: () => exportSession('json') },
+  { id: 'stop', label: '停止当前任务', icon: 'stop', run: () => { if (state.running) stopRun(); else toast('当前没有运行中的任务'); } },
+  {
+    id: 'clear', label: '清空当前会话', icon: 'trash', run: async () => {
+      if (!window.confirm('清空当前会话？此操作不可撤销。')) return;
+      try {
+        await api('/api/session/clear', { method: 'POST', body: { sessionId: state.sessionId } });
+        $('#messages').innerHTML = '';
+        renderEmptyState();
+        toast('会话已清空');
+      } catch (e) { toast('清空失败: ' + e.message); }
+    }
+  }
+];
+
+let paletteItems = [];
+let paletteIndex = 0;
+
+function renderPalette(filter) {
+  const q = String(filter || '').trim().toLowerCase();
+  paletteItems = PALETTE_COMMANDS.filter(c =>
+    !q || c.label.toLowerCase().includes(q) || c.id.includes(q)
+  );
+  paletteIndex = 0;
+  const box = $('#palette-list');
+  if (!paletteItems.length) {
+    box.innerHTML = '<div class="palette-empty">没有匹配的命令</div>';
+    return;
+  }
+  box.innerHTML = paletteItems.map((c, i) =>
+    '<div class="palette-item' + (i === 0 ? ' active' : '') + '" data-idx="' + i + '">' +
+      icon(c.icon) +
+      '<span>' + escapeHtml(c.label) + '</span>' +
+      (c.hint ? '<span class="p-hint">' + escapeHtml(c.hint) + '</span>' : '') +
+    '</div>'
+  ).join('');
+}
+
+function movePalette(delta) {
+  if (!paletteItems.length) return;
+  paletteIndex = (paletteIndex + delta + paletteItems.length) % paletteItems.length;
+  $$('#palette-list .palette-item').forEach((el, i) => el.classList.toggle('active', i === paletteIndex));
+  const active = $('#palette-list .palette-item.active');
+  if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
+}
+
+function runPalette() {
+  const cmd = paletteItems[paletteIndex];
+  if (!cmd) return;
+  closePalette();
+  try { cmd.run(); } catch (e) { toast('命令执行失败: ' + e.message); }
+}
+
+function openPalette() {
+  const modal = $('#palette-modal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  const input = $('#palette-input');
+  input.value = '';
+  renderPalette('');
+  setTimeout(() => input.focus(), 20);
+}
+
+function closePalette() {
+  const modal = $('#palette-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
 // ---------- 工具审批 ----------
 let pendingApproval = null;
 
@@ -1305,8 +1380,7 @@ async function init() {
     const key = String(e.key || '').toLowerCase();
     if (key === 'k') {
       e.preventDefault();
-      const input = $('#input');
-      if (input) { input.focus(); input.select(); }
+      openPalette();
     } else if (key === 'n') {
       e.preventDefault();
       newConversation();
@@ -1315,6 +1389,37 @@ async function init() {
       openSettings();
     }
   });
+
+  // 命令面板
+  const paletteInput = $('#palette-input');
+  if (paletteInput) {
+    paletteInput.addEventListener('input', () => renderPalette(paletteInput.value));
+    paletteInput.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); movePalette(1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); movePalette(-1); }
+      else if (e.key === 'Enter') { e.preventDefault(); runPalette(); }
+      else if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
+    });
+  }
+  const paletteList = $('#palette-list');
+  if (paletteList) {
+    paletteList.addEventListener('mousemove', (e) => {
+      const item = e.target.closest('.palette-item');
+      if (!item) return;
+      paletteIndex = Number(item.dataset.idx) || 0;
+      $$('#palette-list .palette-item').forEach((el, i) => el.classList.toggle('active', i === paletteIndex));
+    });
+    paletteList.addEventListener('click', (e) => {
+      const item = e.target.closest('.palette-item');
+      if (!item) return;
+      paletteIndex = Number(item.dataset.idx) || 0;
+      runPalette();
+    });
+  }
+  const paletteModal = $('#palette-modal');
+  if (paletteModal) {
+    paletteModal.addEventListener('click', (e) => { if (e.target === paletteModal) closePalette(); });
+  }
 
   // 手动压缩上下文
   $('#compact-btn').addEventListener('click', async () => {
