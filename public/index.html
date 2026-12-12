@@ -376,6 +376,30 @@
     </div>
   </div>
 
+  <!-- ==================== 工具审批弹窗 ==================== -->
+  <div class="modal-overlay hidden" id="approval-modal">
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <h2>需要确认</h2>
+      </div>
+      <div class="modal-body">
+        <div class="approval-tool-row">
+          <span class="approval-tool" id="approval-tool">tool</span>
+          <span class="badge" id="approval-mode">prompt</span>
+        </div>
+        <p class="note" id="approval-reason"></p>
+        <pre class="approval-args" id="approval-args"></pre>
+        <label for="approval-note">拒绝说明（可选，会转告给助手让它换个做法）</label>
+        <textarea id="approval-note" rows="2" placeholder="例如：不要用 run_command 写文件，改用 write_file"></textarea>
+      </div>
+      <div class="modal-foot approval-foot">
+        <button id="approval-deny" class="btn danger">拒绝并说明</button>
+        <button id="approval-allow-once" class="btn">允许一次</button>
+        <button id="approval-allow-remember" class="btn primary">允许并记住</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
   <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js" crossorigin="anonymous"></script>

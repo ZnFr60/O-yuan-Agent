@@ -369,6 +369,43 @@ async function stopRun() {
   toast('已停止');
 }
 
+// ---------- 工具审批 ----------
+let pendingApproval = null;
+
+function showApproval(data) {
+  pendingApproval = data || {};
+  $('#approval-tool').textContent = data.tool || 'tool';
+  const modeEl = $('#approval-mode');
+  if (modeEl) modeEl.textContent = data.mode || 'prompt';
+  $('#approval-reason').textContent = data.reason || ('工具 ' + (data.tool || '') + ' 请求执行');
+  try {
+    $('#approval-args').textContent = JSON.stringify(data.args || {}, null, 2).slice(0, 1200);
+  } catch (e) { $('#approval-args').textContent = ''; }
+  $('#approval-note').value = '';
+  $('#approval-modal').classList.remove('hidden');
+  setTimeout(() => { const b = $('#approval-allow-once'); if (b) b.focus(); }, 30);
+}
+
+async function decideApproval(allowed, remember) {
+  if (!pendingApproval) return;
+  const id = pendingApproval.id;
+  const tool = pendingApproval.tool || '';
+  const note = ($('#approval-note').value || '').trim();
+  pendingApproval = null;
+  $('#approval-modal').classList.add('hidden');
+  try {
+    await fetch('/api/approval/decide', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, allowed, note, remember })
+    });
+    if (allowed) toast(remember ? ('已允许 ' + tool + '，本次会话内不再询问') : '已允许执行');
+    else addSystem('已拒绝 ' + tool + (note ? '，并说明：' + note : ''), 'system');
+  } catch (e) {
+    toast('提交审批失败: ' + e.message);
+  }
+}
+
 async function sendMessage() {
   const input = $('#input');
   const text = input.value.trim();
@@ -476,15 +513,8 @@ async function sendMessage() {
         wfTool(data.tool, data.status, data.detail);
         $('#messages').scrollTop = $('#messages').scrollHeight;
       } else if (event === 'approval/request') {
-        // 危险操作审批：弹窗让用户允许/拒绝（决策 POST 到 /api/approval/decide）
-        const reason = data.reason || ('工具 ' + (data.toolName || '') + ' 请求执行');
-        const allowed = window.confirm('⚠️ 需要确认\n\n' + reason + '\n\n是否允许执行？');
-        fetch('/api/approval/decide', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: data.id, allowed })
-        }).catch((e) => console.error('审批决策提交失败', e));
-        if (modelMsg) { /* keep context */ }
+        // 危险操作审批：弹窗三选项（允许 / 允许并记住 / 拒绝并说明）
+        showApproval(data);
       } else if (event === 'think') {
         // Think 思考折叠行
         if (!thinkRow) {
@@ -1035,6 +1065,14 @@ function init() {
       toast(r.ok ? ('已压缩 ' + r.dropped + ' 条早期对话') : (r.error || '无需压缩'));
       loadStatus();
     } catch (e) { toast('压缩失败: ' + e.message); }
+  });
+
+  // 审批弹窗三选项
+  $('#approval-allow-once').addEventListener('click', () => decideApproval(true, false));
+  $('#approval-allow-remember').addEventListener('click', () => decideApproval(true, true));
+  $('#approval-deny').addEventListener('click', () => decideApproval(false, false));
+  $('#approval-note').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); decideApproval(false, false); }
   });
 
   // 回滚：事件委托，避免每条消息重复绑定

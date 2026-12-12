@@ -1313,6 +1313,34 @@ input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px;
 .about-card p { margin: 3px 0 0; font-size: 12.5px; color: var(--text-dim); }
 .about-card .about-meta { font-size: 11.5px; color: var(--text-faint); }
 
+/* 审批弹窗 */
+.approval-tool-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.approval-tool {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--accent-2);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 3px 9px;
+}
+.approval-args {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  max-height: 180px;
+  overflow: auto;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-dim);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.approval-foot { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
 /* ---------- Toast ---------- */
 .toast {
   position: fixed;
