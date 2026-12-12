@@ -198,25 +198,95 @@ function addTyping() {
   return wrap;
 }
 
-// ---------- 空状态 ----------
+// ---------- 空状态（DSH 风格：logo + 问候 + 居中输入框 + 马赛克背景） ----------
 const EMPTY_PROMPTS = [
-  '帮我看看 D:\\备份 目录下有什么',
+  '帮我看看当前目录的结构',
   '写个脚本统计各文件夹占用空间',
   '解释一下 agent-loop.js 的执行流程',
   '把今天的待办整理成清单'
 ];
 
+// 用 logo 采样成方块网格，做缓慢呼吸的马赛克背景
+function startMosaic(canvas, src, grid) {
+  if (!canvas || !canvas.getContext) return;
+  const GRID = grid || 18;
+  const ctx = canvas.getContext('2d');
+  const img = new Image();
+  let raf = null;
+  let stopped = false;
+
+  const stop = () => { stopped = true; if (raf) cancelAnimationFrame(raf); };
+  canvas._stop = stop;
+
+  img.onload = () => {
+    // 缩到 GRID×GRID 采样，取每个格子的透明度
+    const off = document.createElement('canvas');
+    off.width = GRID; off.height = GRID;
+    const octx = off.getContext('2d');
+    octx.drawImage(img, 0, 0, GRID, GRID);
+    let data;
+    try { data = octx.getImageData(0, 0, GRID, GRID).data; } catch (e) { return; }
+    const cells = [];
+    for (let y = 0; y < GRID; y++) {
+      for (let x = 0; x < GRID; x++) {
+        const a = data[(y * GRID + x) * 4 + 3] / 255;
+        if (a > 0.1) cells.push({ x, y, a, phase: Math.random() * Math.PI * 2 });
+      }
+    }
+
+    const draw = (t) => {
+      if (stopped) return;
+      const dpr = window.devicePixelRatio || 1;
+      const size = canvas.clientWidth || 360;
+      if (canvas.width !== Math.floor(size * dpr)) {
+        canvas.width = Math.floor(size * dpr);
+        canvas.height = Math.floor(size * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, size, size);
+      const cell = size / GRID;
+      const time = t / 1000;
+      for (const c of cells) {
+        const pulse = 0.5 + 0.5 * Math.sin(time * 0.7 + c.phase);
+        const alpha = c.a * (0.07 + pulse * 0.22);
+        ctx.fillStyle = 'rgba(255,255,255,' + alpha.toFixed(3) + ')';
+        const inset = cell * 0.1;
+        ctx.fillRect(c.x * cell + inset, c.y * cell + inset, cell - inset * 2, cell - inset * 2);
+      }
+      raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+  };
+  img.src = src;
+}
+
+function greetingByHour() {
+  const h = new Date().getHours();
+  if (h < 5) return '夜深了';
+  if (h < 11) return '早上好';
+  if (h < 14) return '中午好';
+  if (h < 18) return '下午好';
+  return '晚上好';
+}
+
 function renderEmptyState() {
   const box = $('#messages');
   if (!box || box.querySelector('.msg') || box.querySelector('.empty-state')) return;
+  $('#chat-area').dataset.empty = 'true';
   const el = document.createElement('div');
   el.className = 'empty-state';
-  el.innerHTML = '<div class="es-logo">' + icon('logo') + '</div>' +
-    '<h2>今天想让它做点什么？</h2>' +
-    '<p>O-yuan 可以执行命令、读写文件、联网搜索、检索知识库，也能拆解复杂任务分给子代理。</p>' +
+  el.innerHTML =
+    '<canvas class="empty-mosaic" id="empty-mosaic"></canvas>' +
+    '<div class="es-mark"><img src="/assets/mark-light-512.png" alt="O-yuan"></div>' +
+    '<h2>' + greetingByHour() + '，我是 O-yuan</h2>' +
+    '<p>可以执行命令、读写文件、联网搜索、检索知识库，也能把复杂任务拆给子代理。</p>' +
     '<div class="es-chips">' + EMPTY_PROMPTS.map(p => '<button type="button" class="es-chip">' + escapeHtml(p) + '</button>').join('') + '</div>' +
     '<div class="es-meta">Enter 发送 · Shift + Enter 换行</div>';
   box.appendChild(el);
+
+  const cv = el.querySelector('#empty-mosaic');
+  if (cv) startMosaic(cv, '/assets/mark-light-512.png');
+
   el.querySelectorAll('.es-chip').forEach(btn => {
     btn.addEventListener('click', () => {
       const input = $('#input');
@@ -229,7 +299,13 @@ function renderEmptyState() {
 
 function clearEmptyState() {
   const el = document.querySelector('#messages .empty-state');
-  if (el) el.remove();
+  if (el) {
+    const cv = el.querySelector('.empty-mosaic');
+    if (cv && cv._stop) cv._stop();
+    el.remove();
+  }
+  const ca = $('#chat-area');
+  if (ca) delete ca.dataset.empty;
 }
 
 // 长任务侧栏：已用来源（不是百分比，是实际查过的东西）
@@ -1123,7 +1199,8 @@ function init() {
     state.sessionId = 's-' + Date.now().toString(36);
     localStorage.setItem('conclave_session', state.sessionId);
     $('#messages').innerHTML = '';
-    addSystem('已开启新会话，上下文已清空');
+    // 新会话直接回到欢迎页，不再塞一条系统提示
+    renderEmptyState();
     loadSessionHistory();
   };
   if ($('#new-session-btn')) $('#new-session-btn').addEventListener('click', newConversation);
@@ -1132,12 +1209,16 @@ function init() {
     state.sessionId = id;
     localStorage.setItem('conclave_session', id);
     $('#messages').innerHTML = '';
+    clearEmptyState();
     try {
       const r = await api('/api/session/messages', { method: 'POST', body: { sessionId: id } });
-      (r.history || []).forEach(h => {
+      const hist = r.history || [];
+      hist.forEach(h => {
         if (h.role === 'user') addMessage(h.content, 'user', { role: '我' });
         else if (h.role === 'assistant') addMessage(h.content, 'model', {});
       });
+      // 空会话回到欢迎页
+      if (!hist.length) renderEmptyState();
     } catch (e) { /* ignore */ }
     // 高亮当前项
     $('.ls-item').forEach(x => x.classList.toggle('active', x.dataset.id === id));

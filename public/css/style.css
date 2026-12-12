@@ -140,6 +140,9 @@ body {
   border: 1px solid var(--border);
 }
 .brand .logo .icon { width: 17px; height: 17px; }
+.brand .logo img, .ls-logo img { width: 100%; height: 100%; object-fit: contain; display: block; padding: 3px; }
+html[data-theme="light"] .brand .logo img,
+html[data-theme="light"] .ls-logo img { filter: invert(1); }
 .brand .title { font-weight: 650; font-size: 15px; letter-spacing: -0.01em; }
 .brand .subtitle { font-size: 12px; color: var(--text-faint); padding-left: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -404,43 +407,82 @@ body[data-sidebar="right"] .mobile-only { display: none; }
   scroll-behavior: smooth;
 }
 
-/* 空状态 */
+/* 空状态（DSH 风格：logo + 问候 + 居中输入框 + 马赛克背景） */
 .empty-state {
-  height: 100%;
-  min-height: 320px;
+  position: relative;
   display: flex; flex-direction: column;
   align-items: center; justify-content: center;
   gap: 10px;
-  padding: 40px 24px;
+  padding: 0 24px 6px;
   text-align: center;
-  animation: fadeSlideIn 0.4s var(--ease);
+  animation: fadeSlideIn 0.45s var(--ease);
 }
-.empty-state .es-logo {
-  width: 56px; height: 56px;
-  display: grid; place-items: center;
-  border-radius: 16px;
-  background: linear-gradient(140deg, var(--accent-soft), var(--accent-2-soft));
-  border: 1px solid var(--border);
-  color: var(--accent);
-  margin-bottom: 6px;
+
+/* 马赛克背景：用 logo 采样出的方块，边缘用径向遮罩淡出 */
+.empty-mosaic {
+  position: absolute;
+  left: 50%; top: 46%;
+  transform: translate(-50%, -50%);
+  width: min(880px, 96vw);
+  height: min(880px, 96vw);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 1;
+  -webkit-mask-image: radial-gradient(circle at center, #000 38%, transparent 74%);
+  mask-image: radial-gradient(circle at center, #000 38%, transparent 74%);
 }
-.empty-state .es-logo .icon { width: 26px; height: 26px; }
-.empty-state h2 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
-.empty-state p { margin: 0; color: var(--text-dim); font-size: 13px; max-width: 460px; }
-.es-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 14px; max-width: 560px; }
+
+.empty-state > *:not(.empty-mosaic) { position: relative; z-index: 1; }
+
+.es-mark {
+  width: 92px; height: 92px;
+  margin-bottom: 2px;
+  animation: markFloat 7s ease-in-out infinite;
+  filter: drop-shadow(0 0 22px rgba(255, 255, 255, 0.12));
+}
+.es-mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
+/* 浅色主题：白色线条反相成深色 */
+html[data-theme="light"] .es-mark img { filter: invert(1); }
+html[data-theme="light"] .es-mark { filter: drop-shadow(0 0 18px rgba(15, 23, 42, 0.08)); }
+
+@keyframes markFloat {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-7px) rotate(2.5deg); }
+}
+
+.empty-state h2 { margin: 6px 0 0; font-size: 22px; font-weight: 650; letter-spacing: -0.015em; }
+.empty-state p { margin: 0; color: var(--text-dim); font-size: 13.5px; max-width: 480px; line-height: 1.7; }
+.es-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; max-width: 580px; }
 .es-chip {
-  padding: 7px 12px;
+  padding: 7px 13px;
   font-size: 12.5px;
   color: var(--text-dim);
-  background: var(--panel);
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
   border: 1px solid var(--border);
   border-radius: 99px;
   cursor: pointer;
   font-family: inherit;
+  backdrop-filter: blur(6px);
   transition: all var(--transition);
 }
 .es-chip:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); transform: translateY(-1px); }
-.es-meta { margin-top: 18px; font-size: 11.5px; color: var(--text-faint); }
+.es-meta { margin-top: 16px; font-size: 11.5px; color: var(--text-faint); }
+
+/* 空状态时，输入框上移与 logo 一起垂直居中 */
+.chat-area[data-empty="true"] {
+  justify-content: center;
+  padding-bottom: 5vh;
+}
+.chat-area[data-empty="true"] .messages {
+  flex: 0 0 auto;
+  overflow: visible;
+  padding: 0;
+}
+.chat-area[data-empty="true"] .input-area {
+  margin-top: 26px;
+  max-width: 760px;
+  width: 100%;
+}
 
 /* 消息基础 */
 .msg {
