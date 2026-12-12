@@ -255,6 +255,8 @@ class ChatStreamService {
       if (!toolRunner.isEnabled() || !toolRunner.toolSchemas().length) return false;
 
       const loadedSkills = skills.loadedContent ? skills.loadedContent() : '';
+      // 渐进加载第一层：只把技能索引（name + 简述）放进上下文，全文等 load_skill 按需拉取
+      const skillIndex = skills.index ? skills.index() : '';
       // 项目指令文件（AGENTS.md 兼容）：写进系统提示，避免每次重复交代规范
       const projectDoc = readProjectInstructions();
       // 工具优先级必须写明：否则模型写文件也会去 run_command 拼 PowerShell，既脆弱又难排查
@@ -288,6 +290,7 @@ class ChatStreamService {
         projectDoc ? '\n【项目指令（来自 ' + projectDoc.path + '）】\n' + projectDoc.text : '',
         extraSystem ? '\n' + extraSystem : '',
         basePrompt ? '\n' + basePrompt : '',
+        skillIndex ? '\n[可用技能] 需要时用 load_skill 加载全文（初始只给索引，避免占满上下文）：\n' + skillIndex : '',
         loadedSkills ? '\n[已加载技能指令]\n' + loadedSkills : '',
         planMode.isActive() ? '\n' + planMode.guidance() : ''
       ].filter(Boolean).join('\n');

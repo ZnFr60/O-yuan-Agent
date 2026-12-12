@@ -63,6 +63,10 @@
   "compaction": {
     "enabled": true
   },
+  "skills": {
+    "indexBudget": 600,
+    "contentBudget": 8000
+  },
   "rag": {
     "enabled": true,
     "maxRefs": 3,

@@ -110,9 +110,44 @@ class Skills {
     return { ok: false, error: '未找到技能: ' + name };
   }
 
-  // 本次会话已加载的技能指令（拼接注入上下文）
-  loadedContent() {
-    return Array.from(this.loadedSkills.values()).join('\n\n');
+  // 技能索引：只给 name + 极简描述，严格控制总长度（渐进加载的第一层）
+  // 预算不够时先裁描述、再只留名字、最后截断列表——保证永远不超预算。
+  index(maxChars) {
+    const budget = Number(maxChars) > 0 ? Number(maxChars) : (Number(config.get(['skills', 'indexBudget'])) || 600);
+    const all = this.list();
+    const lines = [];
+    let used = 0;
+    for (const s of all) {
+      const desc = String(s.whenToUse || s.description || '').replace(/\s+/g, ' ').slice(0, 36);
+      const full = '- ' + s.name + (desc ? '：' + desc : '');
+      if (used + full.length + 1 <= budget) {
+        lines.push(full); used += full.length + 1;
+        continue;
+      }
+      const bare = '- ' + s.name;
+      if (used + bare.length + 1 <= budget) {
+        lines.push(bare); used += bare.length + 1;
+        continue;
+      }
+      break;
+    }
+    return lines.join('\n');
+  }
+
+  // 已加载技能的全文（渐进加载的第二层），总长度有上限，防止把窗口吃满
+  loadedContent(maxChars) {
+    const budget = Number(maxChars) > 0 ? Number(maxChars) : (Number(config.get(['skills', 'contentBudget'])) || 8000);
+    const out = [];
+    let used = 0;
+    for (const [name, content] of this.loadedSkills) {
+      const head = '## ' + name + '\n';
+      const room = budget - used - head.length;
+      if (room <= 0) break;
+      const body = String(content || '').slice(0, room);
+      out.push(head + body);
+      used += head.length + body.length;
+    }
+    return out.join('\n\n');
   }
 
   // 当前已加载技能名
