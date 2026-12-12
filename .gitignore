@@ -45,3 +45,4 @@ tests/rules-last.json
 tests/hooks-last.json
 tests/skills-last.json
 tests/approval-last.json
+tests/tool-summary-last.json

@@ -25,6 +25,7 @@ const skills = require('../core/skills');
 const checkpoint = require('../core/checkpoint');
 const compactor = require('../core/compactor');
 const approval = require('../core/approval');
+const toolSummary = require('../core/tool-summary');
 
 class ChatStreamService {
   planWorkflow({ useRag, useSearch, hasRole, canDeliberate }) {
@@ -302,6 +303,7 @@ class ChatStreamService {
       let stepIdx = 0;
       let checkpointId = null;
       let loopResult;
+      const toolTrack = new Map(); // toolName -> { args, at }，用于算耗时和补结果摘要
       try {
         // 本轮开始：建检查点，后续 write_file / edit_file 会在写入前快照
         checkpointId = checkpoint.begin(sessionId, { message: String(message || '').slice(0, 120) });
@@ -318,8 +320,8 @@ class ChatStreamService {
           firstToken = false;
         },
         onToolStart: (toolName, args) => {
-          const argStr = args && Object.keys(args).length ? JSON.stringify(args).slice(0, 80) : '';
-          emit('tool_call', { tool: toolName, status: 'running', detail: argStr ? toolName + '(' + argStr + ')' : '调用 ' + toolName });
+          toolTrack.set(toolName, { args: args || {}, at: Date.now() });
+          emit('tool_call', { tool: toolName, status: 'running', detail: toolSummary.composeLine(toolName, args) });
           // 更新计划表状态
           if (todoSteps && stepIdx < todoSteps.length) {
             todoSteps[stepIdx].status = 'active';
@@ -328,14 +330,16 @@ class ChatStreamService {
           }
         },
         onToolEnd: (toolName, result) => {
-          let detail = toolName + ' 完成';
+          const rec = toolTrack.get(toolName);
+          const elapsedMs = rec ? (Date.now() - rec.at) : undefined;
+          let detail;
           if (result && result.ok) {
-            const resStr = result.result != null ? JSON.stringify(result.result).slice(0, 100) : '';
-            if (resStr) detail = toolName + ' → ' + resStr;
-          } else if (result && result.error) {
-            detail = toolName + ' 失败: ' + String(result.error).slice(0, 80);
+            detail = toolSummary.composeLine(toolName, rec && rec.args, { result, elapsedMs });
+          } else {
+            const err = String((result && result.error) || '失败').slice(0, 80);
+            detail = toolName + ' 失败: ' + err + (elapsedMs != null ? ' · ' + toolSummary.formatDuration(elapsedMs) : '');
           }
-          emit('tool_call', { tool: toolName, status: 'done', detail, error: result && !result.ok ? result.error : undefined });
+          emit('tool_call', { tool: toolName, status: 'done', detail, error: result && !result.ok ? result.error : undefined, elapsedMs });
         },
         onThink: (text) => {
           if (!reasoningText) {
