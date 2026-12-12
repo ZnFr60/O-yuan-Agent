@@ -35,6 +35,8 @@ const planMode = require('./core/plan-mode');
 const webhook = require('./core/webhook');
 const credentials = require('./core/credentials');
 const hooks = require('./core/hooks');
+const auth = require('./core/auth');
+const mcpManager = require('./tools/mcp-manager');
 
 const ROOT = config.root();
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -61,9 +63,20 @@ function readBody(req) {
   });
 }
 
-// 开发者导向：无鉴权，所有访问直接放行。权限等级由 permissions.global 控制。
+// 鉴权门禁：回环地址免密；开放到局域网时，必须持有有效 token，
+// 或者（无密码时）由用户显式确认过风险。
 function authGate(req) {
-  return { ok: true, role: permissions.effective };
+  const st = auth.status(req);
+  if (st.loopback || !st.lanEnabled) return { ok: true, role: permissions.effective };
+  if (st.hasPassword) {
+    const raw = String(req.headers['authorization'] || '');
+    const token = raw.startsWith('Bearer ') ? raw.slice(7).trim() : '';
+    if (auth.verifyToken(token)) return { ok: true, role: permissions.effective };
+    return { ok: false, needLogin: true, error: '需要登录' };
+  }
+  // 开放但无密码：只允许在明确接受风险后放行，且权限被压到中等
+  if (st.riskAck) return { ok: true, role: 'medium' };
+  return { ok: false, needSetup: true, error: '请先设置访问密码' };
 }
 
 // 管理面板：开发者导向，所有访问视为管理员。
@@ -94,9 +107,49 @@ function serveStatic(res, pathname) {
 }
 
 async function handleApi(req, res, parsed) {
-  const g = authGate(req);
   const p = parsed.pathname;
   const method = req.method;
+
+  // ---- 鉴权端点（自身必须免鉴权，否则用户永远进不来）----
+  if (p === '/api/auth/status' && method === 'GET') {
+    return sendJSON(res, 200, { ok: true, ...auth.status(req) });
+  }
+  if (p === '/api/login' && method === 'POST') {
+    const body = await readBody(req);
+    if (!auth.hasPassword()) return sendJSON(res, 400, { ok: false, error: '尚未设置访问密码' });
+    if (!auth.verify(body.password)) {
+      logger.warn('登录失败', { ip: req.socket.remoteAddress });
+      return sendJSON(res, 401, { ok: false, error: '密码错误' });
+    }
+    const t = auth.issueToken();
+    logger.info('登录成功', { ip: req.socket.remoteAddress });
+    return sendJSON(res, 200, { ok: true, token: t.token, expiresAt: t.expiresAt });
+  }
+  if (p === '/api/setup/password' && method === 'POST') {
+    // 只允许在运行服务的本机上设置，否则远端可以先设密码把实例锁走
+    if (!auth.isLoopback(req.socket.remoteAddress)) {
+      return sendJSON(res, 403, { ok: false, error: '只能在运行服务的本机上设置密码' });
+    }
+    const body = await readBody(req);
+    const r = auth.setPassword(body.password);
+    if (r.ok) permissions.computeEffective({ lanEnabled: auth.lanEnabled(), hasPassword: auth.hasPassword() });
+    return sendJSON(res, r.ok ? 200 : 400, r);
+  }
+  if (p === '/api/setup/risks' && method === 'POST') {
+    if (!auth.isLoopback(req.socket.remoteAddress)) {
+      return sendJSON(res, 403, { ok: false, error: '只能在运行服务的本机上确认' });
+    }
+    const body = await readBody(req);
+    const ack = body.ack === true || body.acknowledged === true;
+    config.set(['auth', 'riskAck'], ack);
+    permissions.computeEffective({ lanEnabled: auth.lanEnabled(), hasPassword: auth.hasPassword() });
+    logger.warn('无密码开放局域网风险确认', { ack, effective: permissions.effective });
+    return sendJSON(res, 200, { ok: true, riskAck: ack, effective: permissions.effective });
+  }
+
+  const g = authGate(req);
+  if (!g.ok) return sendJSON(res, 401, { ok: false, ...g });
+
 
   // ---- 聊天（SSE 流式） ----
   if (p === '/api/chat/stream' && method === 'POST') {
@@ -189,6 +242,25 @@ async function handleApi(req, res, parsed) {
       toolCalls: true,
       version: require('../../package.json').version
     });
+  }
+
+  // ---- MCP 管理 ----
+  if (p === '/api/mcp' && method === 'GET') {
+    return sendJSON(res, 200, { ok: true, ...mcpManager.summary() });
+  }
+  if (p === '/api/mcp/reload' && method === 'POST') {
+    const r = await mcpManager.reload();
+    return sendJSON(res, 200, { ok: true, ...r, ...mcpManager.summary() });
+  }
+  if (p === '/api/mcp/connect' && method === 'POST') {
+    const body = await readBody(req);
+    const r = await mcpManager.connect(body || {});
+    return sendJSON(res, r.ok ? 200 : 400, { ...r, ...mcpManager.summary() });
+  }
+  if (p.startsWith('/api/mcp/') && method === 'DELETE') {
+    const id = decodeURIComponent(p.split('/').pop());
+    const r = await mcpManager.disconnect(id);
+    return sendJSON(res, r.ok ? 200 : 404, r);
   }
 
   // ---- 配置 ----
@@ -572,6 +644,9 @@ function start() {
   webhook.init();
   credentials.init();
   hooks.init();
+  auth.init();
+  // MCP 连接可能较慢（要拉起子进程），不阻塞启动
+  mcpManager.init().catch((e) => logger.warn('MCP 初始化失败', { error: e.message }));
   startMcpGuiServer();
 
   const serverCfg = { ...(config.get(['server']) || {}) };
@@ -580,6 +655,10 @@ function start() {
   const argvHostIdx = process.argv.indexOf('--host');
   if (argvPortIdx > -1 && process.argv[argvPortIdx + 1]) serverCfg.port = Number(process.argv[argvPortIdx + 1]) || serverCfg.port;
   if (argvHostIdx > -1 && process.argv[argvHostIdx + 1]) serverCfg.host = process.argv[argvHostIdx + 1];
+  // 让 argv 覆盖对鉴权判断同样生效（auth 读的是 config，不能只看 serverCfg）
+  if (argvHostIdx > -1 || argvPortIdx > -1) {
+    config.data.server = { ...(config.data.server || {}), host: serverCfg.host, port: serverCfg.port };
+  }
   permissions.computeEffective({});
 
   const dev = process.argv.includes('--dev');

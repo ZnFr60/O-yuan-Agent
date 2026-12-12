@@ -52,6 +52,9 @@
   "permissions": {
     "global": "medium"
   },
+  "auth": {
+    "riskAck": false
+  },
   "rag": {
     "enabled": true,
     "maxRefs": 3,

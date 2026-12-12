@@ -4,269 +4,359 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>O-yuan · 启原 Agent</title>
-  <link rel="stylesheet" href="/css/style.css?v=5">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/css/style.css?v=6">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/atom-one-dark.min.css" id="hljs-theme">
 </head>
-<body>
-  <!-- 顶部导航栏 -->
+<body data-sidebar="left">
+
+  <!-- ==================== 图标系统（内联 SVG，禁止 emoji 结构图标） ==================== -->
+  <svg class="svg-defs" aria-hidden="true" focusable="false">
+    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M12 2.5 21 7.5v9l-9 5-9-5v-9z"/><path d="M12 7.2 16.6 10v4L12 17l-4.6-3v-4z"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+    <symbol id="i-flow" viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="12" r="2.5"/><circle cx="5" cy="18" r="2.5"/><path d="M7.5 6h5a3.5 3.5 0 0 1 3.5 3.5v.5M16.5 12H12a3.5 3.5 0 0 0-3.5 3.5v.5M7.5 18h5"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8 20.5h8M12 16.5v4"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.9 18a2 2 0 0 0 1.7 3h16.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0 5 5l-9.4 9.4a2.1 2.1 0 0 1-3-3z"/><path d="M14.7 6.3 18 3l3 3-3.3 3.3"/></symbol>
+    <symbol id="i-think" viewBox="0 0 24 24"><path d="M12 3a8 8 0 0 0-5.8 13.5A3 3 0 0 1 7 18.6V20l3-1.2a8 8 0 1 0 2-15.8z"/><path d="M9 10h.01M12.5 10h.01M16 10h.01"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="2.5" y="3.5" width="19" height="17" rx="2.5"/><path d="m7 9 3 3-3 3M13 15h4"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m6 3 14 9-14 9z"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5M3 17l9 5 9-5"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/><path d="M4 11.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2.5 20 6v6c0 5-3.4 8.3-8 9.5C7.4 20.3 4 17 4 12V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2 0-1.6 1-2 2.5-2H18a3 3 0 0 0 3-3 9 9 0 0 0-9-11z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m21 16-5-5-9 9"/></symbol>
+  </svg>
+
+  <!-- ==================== 顶栏 ==================== -->
   <header class="topbar">
     <div class="brand">
-      <span class="logo">◈</span>
+      <span class="logo"><svg class="icon"><use href="#i-logo"/></svg></span>
       <span class="title">O-yuan</span>
       <span class="subtitle">启原 · 通用智能体</span>
     </div>
     <div class="topbar-actions">
-      <span id="native-badge" class="badge" title="原生加速状态">⛏ JS</span>
-      <span id="conn-badge" class="badge status-ok" title="连接状态">● 在线</span>
-      <button id="sidebar-toggle" class="icon-btn mobile-only" title="控制面板">☰</button>
-      <button id="theme-toggle" class="icon-btn" title="切换主题">🌙</button>
-      <button id="new-session-btn" class="icon-btn" title="新会话">＋</button>
-      <button id="settings-toggle" class="icon-btn" title="打开设置">⚙</button>
+      <span id="native-badge" class="badge badge-native" title="原生加速状态"><svg class="icon"><use href="#i-cpu"/></svg><b>JS</b></span>
+      <span id="conn-badge" class="badge status-ok" title="连接状态"><span class="dot"></span><b>在线</b></span>
+      <button id="sidebar-toggle" class="icon-btn mobile-only" title="控制面板" aria-label="控制面板"><svg class="icon"><use href="#i-menu"/></svg></button>
+      <button id="theme-toggle" class="icon-btn" title="切换主题" aria-label="切换主题"><svg class="icon"><use href="#i-moon"/></svg></button>
+      <button id="new-session-btn" class="icon-btn" title="新会话" aria-label="新会话"><svg class="icon"><use href="#i-plus"/></svg></button>
+      <button id="settings-toggle" class="icon-btn" title="打开设置" aria-label="打开设置"><svg class="icon"><use href="#i-settings"/></svg></button>
     </div>
   </header>
 
   <div class="layout">
-    <!-- 左侧历史会话面板 -->
+    <!-- ==================== 左侧栏 ==================== -->
     <aside class="left-sidebar" id="left-sidebar">
       <div class="ls-brand">
-        <span class="ls-logo">◈</span>
+        <span class="ls-logo"><svg class="icon"><use href="#i-logo"/></svg></span>
         <span class="ls-title">O-yuan</span>
       </div>
-      <button class="ls-new-btn" id="new-session-btn2" title="新会话">＋ 新会话</button>
+      <button class="ls-new-btn" id="new-session-btn2" title="新会话">
+        <svg class="icon"><use href="#i-plus"/></svg><span>新会话</span>
+      </button>
       <div class="ls-history" id="ls-history"></div>
       <div class="ls-foot">
-        <button class="ls-settings-btn" id="ls-settings-btn">⚙ 设置</button>
+        <button class="ls-settings-btn" id="ls-settings-btn">
+          <svg class="icon"><use href="#i-settings"/></svg><span>设置</span>
+        </button>
       </div>
     </aside>
-    <!-- 聊天主区域 -->
+
+    <!-- ==================== 聊天主区 ==================== -->
     <main class="chat-area" id="chat-area">
       <div class="chat-bg" id="chat-bg"></div>
-      <!-- 工作流面板（流式展示） -->
+
+      <!-- 工作流面板 -->
       <div class="workflow-panel hidden" id="workflow-panel">
-        <div class="wf-head">⚙ 工作流 <span id="wf-phase-name"></span></div>
+        <div class="wf-head">
+          <svg class="icon"><use href="#i-flow"/></svg>
+          <span>工作流</span>
+          <span class="wf-phase-name" id="wf-phase-name"></span>
+        </div>
         <div class="wf-phases" id="wf-phases"></div>
         <div class="wf-tools" id="wf-tools"></div>
       </div>
+
       <div class="messages" id="messages"></div>
 
       <div class="input-area">
         <div class="gui-mode-bar hidden" id="gui-mode-bar">
-          <span class="gui-mode-tag">🖥 GUI 模式</span>
+          <svg class="icon"><use href="#i-monitor"/></svg>
+          <span class="gui-mode-tag">GUI 模式</span>
           <span class="gui-mode-hint" id="gui-mode-hint"></span>
         </div>
+
         <div class="composer">
-          <textarea id="input" rows="1" placeholder="输入消息，Enter 发送，Shift+Enter 换行…"></textarea>
+          <div class="composer-main">
+            <textarea id="input" rows="1" placeholder="输入消息，Enter 发送，Shift + Enter 换行"></textarea>
+            <button id="send-btn" class="send-btn" title="发送" aria-label="发送">
+              <svg class="icon"><use href="#i-send"/></svg>
+            </button>
+          </div>
           <div class="composer-actions">
             <select id="model-select" class="model-select" title="选择模型">
-              <option value="">自动</option>
+              <option value="">自动选择</option>
             </select>
             <span class="mode-chip" id="mode-chip">加权投票</span>
-            <button id="send-btn" class="send-btn">发送</button>
+            <span class="hint">三级权限 · 思考等级 <span id="think-chip">5</span>/10</span>
           </div>
         </div>
-        <div class="hint">O-yuan · 启原 · 受三级权限管控 · 思考等级 <span id="think-chip">5</span>/10</div>
       </div>
     </main>
-
-
   </div>
-</div>
 
-  <!-- 设置弹窗 -->
+  <!-- ==================== 设置弹窗（侧栏导航 + 面板） ==================== -->
   <div class="modal-overlay hidden" id="settings-modal">
     <div class="modal">
-      <div class="modal-head"><h2>设置</h2><button class="icon-btn" id="modal-close">✕</button></div>
-      <div class="modal-body">
-        <div class="tab-bar">
-          <button class="tab active" data-tab="net">局域网</button>
-          <button class="tab" data-tab="api">API 管理</button>
-          <button class="tab" data-tab="agent">合议 & 角色</button>
-          <button class="tab" data-tab="gui">GUI & 知识库</button>
-          <button class="tab" data-tab="perm">权限</button>
-          <button class="tab" data-tab="stats">统计</button>
-          <button class="tab" data-tab="misc">缓存 & 风控</button>
-          <button class="tab" data-tab="features">功能开关</button>
-          <button class="tab" data-tab="theme">外观</button>
-        </div>
+      <div class="modal-head">
+        <h2>设置</h2>
+        <button class="icon-btn" id="modal-close" aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-split">
+        <nav class="tab-bar" role="tablist">
+          <button class="tab active" data-tab="net" role="tab"><svg class="icon"><use href="#i-monitor"/></svg><span>局域网</span></button>
+          <button class="tab" data-tab="api" role="tab"><svg class="icon"><use href="#i-layers"/></svg><span>API 管理</span></button>
+          <button class="tab" data-tab="agent" role="tab"><svg class="icon"><use href="#i-flow"/></svg><span>合议 &amp; 角色</span></button>
+          <button class="tab" data-tab="gui" role="tab"><svg class="icon"><use href="#i-database"/></svg><span>GUI &amp; 知识库</span></button>
+          <button class="tab" data-tab="perm" role="tab"><svg class="icon"><use href="#i-shield"/></svg><span>权限</span></button>
+          <button class="tab" data-tab="stats" role="tab"><svg class="icon"><use href="#i-sliders"/></svg><span>统计</span></button>
+          <button class="tab" data-tab="misc" role="tab"><svg class="icon"><use href="#i-terminal"/></svg><span>缓存 &amp; 风控</span></button>
+          <button class="tab" data-tab="features" role="tab"><svg class="icon"><use href="#i-settings"/></svg><span>功能开关</span></button>
+          <button class="tab" data-tab="theme" role="tab"><svg class="icon"><use href="#i-palette"/></svg><span>外观</span></button>
+          <button class="tab" data-tab="about" role="tab"><svg class="icon"><use href="#i-logo"/></svg><span>关于</span></button>
+        </nav>
 
-        <div class="tab-panel" id="panel-net">
-          <label>监听主机</label>
-          <select id="cfg-host">
-            <option value="127.0.0.1">127.0.0.1（仅本机访问）</option>
-            <option value="0.0.0.0">0.0.0.0（本机 + 局域网同时访问）</option>
-          </select>
-          <p class="note">0.0.0.0 模式下：电脑用 <b>127.0.0.1:端口</b>、手机用 <b>局域网IP:端口</b> 可同时访问；本机免密，局域网需密码。</p>
-          <label>端口</label>
-          <input type="number" id="cfg-port" value="3088">
-          <div id="lan-security-box" class="security-box hidden">
-            <p><b>⚠ 安全提示：</b>开启局域网访问建议设置登录密码。</p>
-            <button id="set-password-btn" class="btn">设置登录密码</button>
-            <div class="risk-check hidden" id="risk-check">
-              <label><input type="checkbox" id="risk-ack"> 我已了解并接受无密码开放局域网访问的风险</label>
-              <button id="confirm-risk-btn" class="btn">确认并开放</button>
+        <div class="modal-body">
+          <div class="tab-panel" id="panel-net">
+            <h3 class="panel-title">网络访问</h3>
+            <label>监听主机</label>
+            <select id="cfg-host">
+              <option value="127.0.0.1">127.0.0.1（仅本机访问）</option>
+              <option value="0.0.0.0">0.0.0.0（本机 + 局域网）</option>
+            </select>
+            <p class="note">0.0.0.0 模式下：电脑用 <b>127.0.0.1:端口</b>、手机用 <b>局域网IP:端口</b> 同时访问；本机免密，局域网需密码。</p>
+            <label>端口</label>
+            <input type="number" id="cfg-port" value="3088">
+            <div id="lan-security-box" class="security-box hidden">
+              <p><svg class="icon"><use href="#i-alert"/></svg><b>安全提示：</b>开启局域网访问建议设置登录密码。</p>
+              <button id="set-password-btn" class="btn">设置登录密码</button>
+              <div class="risk-check hidden" id="risk-check">
+                <label class="check-row"><input type="checkbox" id="risk-ack"><span>我已了解并接受无密码开放局域网访问的风险</span></label>
+                <button id="confirm-risk-btn" class="btn danger">确认并开放</button>
+              </div>
+            </div>
+            <button id="save-net-btn" class="btn primary">保存网络设置</button>
+          </div>
+
+          <div class="tab-panel hidden" id="panel-api">
+            <h3 class="panel-title">模型供应商</h3>
+            <div id="models-list"></div>
+            <div class="row-actions">
+              <button id="add-model-btn" class="btn">添加模型</button>
+              <button id="save-models-btn" class="btn primary">保存模型</button>
             </div>
           </div>
-          <button id="save-net-btn" class="btn primary">保存网络设置</button>
-        </div>
 
-        <div class="tab-panel hidden" id="panel-api">
-          <div id="models-list"></div>
-          <button id="add-model-btn" class="btn">+ 添加模型</button>
-          <button id="save-models-btn" class="btn primary">保存模型</button>
-        </div>
+          <div class="tab-panel hidden" id="panel-agent">
+            <h3 class="panel-title">合议调度</h3>
+            <label>合议模式</label>
+            <select id="mode-select">
+              <option value="fast">快速返回</option>
+              <option value="equal">均等投票</option>
+              <option value="weighted">加权投票</option>
+              <option value="deep">深度二次汇总</option>
+            </select>
+            <p class="perm-note" id="mode-note"></p>
+            <label>思考等级 <span id="think-val">5</span></label>
+            <input type="range" id="think-slider" min="0" max="10" value="5">
+            <label>思考控制</label>
+            <select id="think-mode">
+              <option value="native">native（原生参数）</option>
+              <option value="prompt_override">prompt_override（提示词约束）</option>
+            </select>
 
-        <!-- 合议 & 角色 -->
-        <div class="tab-panel hidden" id="panel-agent">
-          <label>合议模式</label>
-          <select id="mode-select">
-            <option value="fast">快速返回</option>
-            <option value="equal">均等投票</option>
-            <option value="weighted">加权投票</option>
-            <option value="deep">深度二次汇总</option>
-          </select>
-          <p class="perm-note" id="mode-note"></p>
-          <label>思考等级 <span id="think-val">5</span></label>
-          <input type="range" id="think-slider" min="0" max="10" value="5">
-          <label>思考控制</label>
-          <select id="think-mode">
-            <option value="native">native（原生参数）</option>
-            <option value="prompt_override">prompt_override（提示词）</option>
-          </select>
-          <hr>
-          <div class="toggle-row"><span>启用全局角色</span><label class="switch"><input type="checkbox" id="role-enable" checked><span></span></label></div>
-          <label>选择角色</label>
-          <select id="role-select"></select>
-          <div class="persona-card" id="persona-card">
-            <div class="persona-avatar" id="persona-avatar">◆</div>
-            <div class="persona-info">
-              <b id="persona-name">-</b>
-              <p id="persona-greeting"></p>
-              <p id="persona-tone" class="persona-tone"></p>
+            <h3 class="panel-title">角色</h3>
+            <div class="toggle-row"><span>启用全局角色</span><label class="switch"><input type="checkbox" id="role-enable" checked><span></span></label></div>
+            <label>选择角色</label>
+            <select id="role-select"></select>
+            <div class="persona-card" id="persona-card">
+              <div class="persona-avatar" id="persona-avatar"><svg class="icon"><use href="#i-logo"/></svg></div>
+              <div class="persona-info">
+                <b id="persona-name">-</b>
+                <p id="persona-greeting"></p>
+                <p id="persona-tone" class="persona-tone"></p>
+              </div>
+            </div>
+            <div class="mini-btns">
+              <button class="mini-btn" id="role-refresh"><svg class="icon"><use href="#i-refresh"/></svg>刷新</button>
+              <button class="mini-btn" id="role-new"><svg class="icon"><use href="#i-plus"/></svg>新建</button>
+              <button class="mini-btn" id="role-edit"><svg class="icon"><use href="#i-edit"/></svg>编辑</button>
+              <button class="mini-btn danger" id="role-del"><svg class="icon"><use href="#i-trash"/></svg>删除</button>
+            </div>
+            <div class="role-generator">
+              <label class="gen-label"><svg class="icon"><use href="#i-sparkle"/></svg>AI 角色生成器</label>
+              <textarea id="role-gen-input" rows="2" placeholder="用自然语言描述你想要的角色…"></textarea>
+              <button class="mini-btn primary" id="role-gen-btn">生成角色</button>
             </div>
           </div>
-          <div class="mini-btns">
-            <button class="mini-btn" id="role-refresh">刷新</button>
-            <button class="mini-btn" id="role-new">新建</button>
-            <button class="mini-btn" id="role-edit">编辑</button>
-            <button class="mini-btn danger" id="role-del">删除</button>
+
+          <div class="tab-panel hidden" id="panel-gui">
+            <h3 class="panel-title">知识库 &amp; 搜索</h3>
+            <div class="toggle-row"><span>RAG 知识库</span><label class="switch"><input type="checkbox" id="rag-enable"><span></span></label></div>
+            <div class="toggle-row"><span>联网搜索</span><label class="switch"><input type="checkbox" id="search-enable"><span></span></label></div>
+            <p class="kb-info" id="kb-info"></p>
+
+            <h3 class="panel-title">GUI Agent</h3>
+            <div class="toggle-row"><span>启用 GUI 能力</span><label class="switch"><input type="checkbox" id="gui-enable"><span></span></label></div>
+            <p class="kb-info" id="gui-agent-status"></p>
+            <div id="gui-mode-box" class="gui-mode-box">
+              <label>截图调度模式（互斥）</label>
+              <label class="radio-row"><input type="radio" name="gui-mode" value="interval" id="gui-mode-interval"><span>定时截图</span>
+                <input type="number" id="gui-interval" min="0.1" max="10" step="0.1" value="1.0"><span>次/秒</span>
+              </label>
+              <label class="radio-row"><input type="radio" name="gui-mode" value="auto" id="gui-mode-auto"><span>自动化（模型自主截图）</span></label>
+              <p class="gui-note"><svg class="icon"><use href="#i-alert"/></svg>频率越高模型响应可能越慢，但任务执行越流畅。</p>
+            </div>
+            <textarea id="gui-agent-task" rows="2" placeholder="描述任务，例如：打开记事本并输入 hello…"></textarea>
+            <button class="mini-btn primary" id="gui-agent-run"><svg class="icon"><use href="#i-play"/></svg>运行 GUI Agent</button>
+            <div id="gui-agent-log" class="gui-agent-log"></div>
           </div>
-          <div class="role-generator">
-            <label class="gen-label">✨ AI 角色生成器</label>
-            <textarea id="role-gen-input" rows="2" placeholder="用自然语言描述你想要的角色…"></textarea>
-            <button class="mini-btn primary" id="role-gen-btn">生成角色</button>
+
+          <div class="tab-panel hidden" id="panel-perm">
+            <h3 class="panel-title">权限档位</h3>
+            <label>全局权限档位</label>
+            <select id="cfg-perm">
+              <option value="none">无权限（仅工作区 + 安全命令）</option>
+              <option value="medium">中等权限（全目录 + 高级 Shell + 文件增删）</option>
+              <option value="full">完全访问（最高级）</option>
+            </select>
+            <p class="note">完全访问必须设置 Web 登录密码；局域网开放且无密码时强制锁定为中等权限。</p>
+            <label>当前权限（快捷切换）</label>
+            <select id="perm-select">
+              <option value="none">无权限（工作区 + 安全命令）</option>
+              <option value="medium">中等权限（全目录 + 高级Shell + 文件增删）</option>
+              <option value="full">完全访问（最高级）</option>
+            </select>
+            <p class="perm-note" id="perm-note"></p>
+          </div>
+
+          <div class="tab-panel hidden" id="panel-stats">
+            <h3 class="panel-title">缓存</h3>
+            <div class="stat-grid">
+              <div><span>命中率</span><b id="cache-rate">-</b></div>
+              <div><span>命中</span><b id="cache-hit">-</b></div>
+              <div><span>未命中</span><b id="cache-miss">-</b></div>
+              <div><span>容量</span><b id="cache-size">-</b></div>
+            </div>
+            <h3 class="panel-title">系统状态</h3>
+            <div class="stat-grid">
+              <div><span>风控今日</span><b id="risk-tokens">-</b></div>
+              <div><span>剩余</span><b id="risk-remain">-</b></div>
+              <div><span>队列运行</span><b id="task-running">-</b></div>
+              <div><span>黑名单</span><b id="blacklist-n">-</b></div>
+              <div><span>会话轮次</span><b id="session-turns">-</b></div>
+            </div>
+          </div>
+
+          <div class="tab-panel hidden" id="panel-misc">
+            <h3 class="panel-title">缓存与风控</h3>
+            <div class="toggle-row"><span>启用请求缓存</span><label class="switch"><input type="checkbox" id="cfg-cache"><span></span></label></div>
+            <label>缓存容量</label>
+            <input type="number" id="cfg-cache-size" value="500">
+            <label>单日 Token 上限</label>
+            <input type="number" id="cfg-token-limit" value="1000000">
+            <div class="row-actions">
+              <button id="cache-clear-btn" class="btn">清空缓存</button>
+              <button id="cache-export-btn" class="btn">导出备份</button>
+              <button id="cache-import-btn" class="btn">导入恢复</button>
+            </div>
+            <input type="file" id="cache-import-file" accept="application/json" style="display:none">
+          </div>
+
+          <div class="tab-panel hidden" id="panel-features">
+            <h3 class="panel-title">模块开关</h3>
+            <p class="note">模块化功能开关：关闭的功能不再执行任何逻辑。核心功能（合议 / 缓存）始终可用。</p>
+            <div id="features-list"></div>
+          </div>
+
+          <div class="tab-panel hidden" id="panel-theme">
+            <h3 class="panel-title">外观</h3>
+            <label>主题</label>
+            <div class="theme-picker">
+              <button class="theme-btn" data-theme="light"><svg class="icon"><use href="#i-sun"/></svg>明亮</button>
+              <button class="theme-btn" data-theme="dark"><svg class="icon"><use href="#i-moon"/></svg>深色</button>
+            </div>
+            <label>侧边栏位置</label>
+            <div class="theme-picker">
+              <button class="theme-btn sb-pos" data-pos="left">左侧</button>
+              <button class="theme-btn sb-pos" data-pos="right">右侧</button>
+            </div>
+            <label>聊天背景</label>
+            <div class="bg-controls">
+              <button id="upload-bg-btn" class="btn"><svg class="icon"><use href="#i-upload"/></svg>上传背景图片</button>
+              <input type="file" id="bg-file" accept="image/*" style="display:none">
+              <label>透明度 <span id="bg-opacity-val">30</span>%</label>
+              <input type="range" id="bg-opacity" min="0" max="100" value="30">
+              <label>模糊度 <span id="bg-blur-val">0</span>px</label>
+              <input type="range" id="bg-blur" min="0" max="40" value="0">
+              <button id="bg-reset-btn" class="btn">恢复默认背景</button>
+            </div>
+          </div>
+
+          <div class="tab-panel hidden" id="panel-about">
+            <h3 class="panel-title">关于</h3>
+            <div class="about-card">
+              <div class="about-logo"><svg class="icon"><use href="#i-logo"/></svg></div>
+              <div>
+                <b>O-yuan 启原</b>
+                <p>跨平台通用智能体 · 自研架构 · 完全自托管</p>
+                <p class="about-meta">版本 3.1.2 · 三级权限管控 · 无沙箱设计</p>
+              </div>
+            </div>
+            <p class="note">本产品默认不含命令沙箱、危险操作审批与配置加密。部署到不可信环境前，请自行添加网络隔离、容器沙箱与反向代理鉴权。</p>
+          </div>
+
+          <div class="modal-foot">
+            <button class="btn primary" id="save-all-btn">保存全部设置</button>
           </div>
         </div>
-
-        <!-- GUI & 知识库 -->
-        <div class="tab-panel hidden" id="panel-gui">
-          <label>知识库 & 搜索</label>
-          <div class="toggle-row"><span>RAG 知识库</span><label class="switch"><input type="checkbox" id="rag-enable"><span></span></label></div>
-          <div class="toggle-row"><span>联网搜索</span><label class="switch"><input type="checkbox" id="search-enable"><span></span></label></div>
-          <p class="kb-info" id="kb-info"></p>
-          <hr>
-          <label>GUI Agent</label>
-          <div class="toggle-row"><span>启用 GUI 能力</span><label class="switch"><input type="checkbox" id="gui-enable"><span></span></label></div>
-          <p class="kb-info" id="gui-agent-status"></p>
-          <div id="gui-mode-box" class="gui-mode-box">
-            <label>截图调度模式（互斥）</label>
-            <label class="radio-row"><input type="radio" name="gui-mode" value="interval" id="gui-mode-interval"> 定时截图
-              <input type="number" id="gui-interval" min="0.1" max="10" step="0.1" value="1.0"> 次/秒
-            </label>
-            <label class="radio-row"><input type="radio" name="gui-mode" value="auto" id="gui-mode-auto"> 自动化（模型自主截图）</label>
-            <p class="gui-note">⚠ 频率越高模型响应可能越慢，但任务执行越流畅。</p>
-          </div>
-          <textarea id="gui-agent-task" rows="2" placeholder="描述任务，例如：打开记事本并输入 hello…"></textarea>
-          <button class="mini-btn primary" id="gui-agent-run" style="margin-top:8px">▶ 运行 GUI Agent</button>
-          <div id="gui-agent-log" class="gui-agent-log"></div>
-        </div>
-
-        <!-- 统计 -->
-        <div class="tab-panel hidden" id="panel-stats">
-          <label>缓存统计</label>
-          <div class="stat-grid">
-            <div><span>命中率</span><b id="cache-rate">-</b></div>
-            <div><span>命中</span><b id="cache-hit">-</b></div>
-            <div><span>未命中</span><b id="cache-miss">-</b></div>
-            <div><span>容量</span><b id="cache-size">-</b></div>
-          </div>
-          <label style="margin-top:12px">系统状态</label>
-          <div class="stat-grid">
-            <div><span>风控今日</span><b id="risk-tokens">-</b></div>
-            <div><span>剩余</span><b id="risk-remain">-</b></div>
-            <div><span>队列运行</span><b id="task-running">-</b></div>
-            <div><span>黑名单</span><b id="blacklist-n">-</b></div>
-            <div><span>会话轮次</span><b id="session-turns">-</b></div>
-          </div>
-        </div>
-
-        <div class="tab-panel hidden" id="panel-perm">
-          <label>全局权限档位</label>
-          <select id="cfg-perm">
-            <option value="none">无权限</option>
-            <option value="medium">中等权限</option>
-            <option value="full">完全访问</option>
-          </select>
-          <p class="note">完全访问必须设置 Web 登录密码；局域网开放且无密码时强制锁定为中等权限。</p>
-          <hr>
-          <label>当前权限（快捷切换）</label>
-          <select id="perm-select">
-            <option value="none">无权限（工作区 + 安全命令）</option>
-            <option value="medium">中等权限（全目录 + 高级Shell + 文件增删）</option>
-            <option value="full">完全访问（最高级）</option>
-          </select>
-          <p class="perm-note" id="perm-note"></p>
-        </div>
-
-        <div class="tab-panel hidden" id="panel-misc">
-          <label>缓存开关</label><input type="checkbox" id="cfg-cache">
-          <label>缓存容量</label><input type="number" id="cfg-cache-size" value="500">
-          <label>单日 Token 上限</label><input type="number" id="cfg-token-limit" value="1000000">
-          <button id="cache-clear-btn" class="btn">清空缓存</button>
-          <button id="cache-export-btn" class="btn">导出备份</button>
-          <button id="cache-import-btn" class="btn">导入恢复</button>
-          <input type="file" id="cache-import-file" accept="application/json" style="display:none">
-        </div>
-
-        <div class="tab-panel hidden" id="panel-features">
-          <p class="note">模块化功能开关：关闭的功能不再执行任何逻辑。核心功能（合议/缓存）始终可用。</p>
-          <div id="features-list"></div>
-        </div>
-
-        <div class="tab-panel hidden" id="panel-theme">
-          <label>主题</label>
-          <div class="theme-picker">
-            <button class="theme-btn" data-theme="light">☀ 明亮</button>
-            <button class="theme-btn" data-theme="dark">🌙 深色</button>
-          </div>
-          <label>侧边栏位置</label>
-          <div class="theme-picker">
-            <button class="theme-btn sb-pos" data-pos="left">◧ 左侧</button>
-            <button class="theme-btn sb-pos" data-pos="right">◨ 右侧</button>
-          </div>
-          <label>聊天背景</label>
-          <div class="bg-controls">
-            <button id="upload-bg-btn" class="btn">上传背景图片</button>
-            <input type="file" id="bg-file" accept="image/*" style="display:none">
-            <label>透明度 <span id="bg-opacity-val">30</span>%</label>
-            <input type="range" id="bg-opacity" min="0" max="100" value="30">
-            <label>模糊度 <span id="bg-blur-val">0</span>px</label>
-            <input type="range" id="bg-blur" min="0" max="40" value="0">
-            <button id="bg-reset-btn" class="btn">恢复默认背景</button>
-          </div>
-        </div>
-
-        <div class="modal-foot"><button class="btn primary" id="save-all-btn">保存全部设置</button></div>
       </div>
     </div>
   </div>
 
-  <!-- 角色编辑器弹窗 -->
+  <!-- ==================== 角色编辑弹窗 ==================== -->
   <div class="modal-overlay hidden" id="role-modal">
     <div class="modal modal-sm">
-      <div class="modal-head"><h2 id="role-modal-title">新建角色</h2><button class="icon-btn" id="role-modal-close">✕</button></div>
+      <div class="modal-head">
+        <h2 id="role-modal-title">新建角色</h2>
+        <button class="icon-btn" id="role-modal-close" aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button>
+      </div>
       <div class="modal-body">
         <label>角色名称</label><input type="text" id="rm-name">
-        <label>形象设定（人物/风格形象）</label><textarea id="rm-appearance" rows="2" placeholder="例如：一位温和可靠的夜间开发伙伴…"></textarea>
+        <label>形象设定（人物 / 风格形象）</label><textarea id="rm-appearance" rows="2" placeholder="例如：一位温和可靠的夜间开发伙伴…"></textarea>
         <label>语气</label><textarea id="rm-tone" rows="2" placeholder="说话语气、口吻…"></textarea>
         <label>问候语</label><textarea id="rm-greeting" rows="1" placeholder="开场白…"></textarea>
         <label>回答风格</label><textarea id="rm-style" rows="2" placeholder="回答风格…"></textarea>
@@ -284,6 +374,6 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js" crossorigin="anonymous"></script>
-  <script src="/js/app.js?v=5"></script>
+  <script src="/js/app.js?v=6"></script>
 </body>
 </html>

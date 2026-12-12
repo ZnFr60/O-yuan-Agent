@@ -4,6 +4,11 @@
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
+// 内联 SVG 图标（与 index.html 的 <symbol> 共用），禁止用 emoji 当结构图标
+function icon(name, cls) {
+  return '<svg class="icon' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
+}
+
 const state = {
   token: localStorage.getItem('conclave_token') || '',
   theme: localStorage.getItem('conclave_theme') || 'dark',
@@ -63,7 +68,7 @@ function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
   state.theme = theme;
   localStorage.setItem('conclave_theme', theme);
-  $('#theme-toggle').textContent = theme === 'dark' ? '🌙' : '☀';
+  $('#theme-toggle').innerHTML = icon(theme === 'dark' ? 'moon' : 'sun');
   const btn = $$('.theme-btn').find(b => b.dataset.theme === theme);
   if (btn) { $$('.theme-btn').forEach(b => b.classList.remove('active')); btn.classList.add('active'); }
 }
@@ -112,45 +117,72 @@ function renderCode(text) {
   return html;
 }
 
-function addMessage(content, type = 'model', meta = {}) {
+// 创建消息骨架：.msg > .avatar + .msg-content > .msg-body
+function createMsgShell(type) {
   const wrap = document.createElement('div');
   wrap.className = 'msg ' + type;
+  const avatar = document.createElement('div');
+  avatar.className = 'avatar';
+  avatar.innerHTML = icon(type === 'user' ? 'user' : 'logo');
+  const content = document.createElement('div');
+  content.className = 'msg-content';
+  const body = document.createElement('div');
+  body.className = 'msg-body';
+  content.appendChild(body);
+  wrap.appendChild(avatar);
+  wrap.appendChild(content);
+  return wrap;
+}
+
+function addMessage(content, type = 'model', meta = {}) {
+  const wrap = createMsgShell(type);
+  const msgContent = wrap.querySelector('.msg-content');
+  const body = wrap.querySelector('.msg-body');
   if (meta) {
-    const metaEl = document.createElement('div');
-    metaEl.className = 'meta';
-    if (meta.role) metaEl.innerHTML = '<span class="tag">' + escapeHtml(meta.role) + '</span>';
-    if (meta.strategy) metaEl.innerHTML += '<span class="tag">合议: ' + escapeHtml(meta.strategy) + '</span>';
-    if (meta.fromCache) metaEl.innerHTML += '<span class="tag">⚡ 缓存</span>';
-    if (meta.kbHits > 0) metaEl.innerHTML += '<span class="tag">📚 ' + meta.kbHits + '</span>';
-    if (meta.searchHits > 0) metaEl.innerHTML += '<span class="tag">🔍 ' + meta.searchHits + '</span>';
-    if (meta.toolCalls && meta.toolCalls.length) metaEl.innerHTML += '<span class="tag tool-tag">🛠 ' + meta.toolCalls.length + ' 工具</span>';
-    wrap.appendChild(metaEl);
+    const tags = [];
+    if (meta.role) tags.push('<span class="tag">' + escapeHtml(meta.role) + '</span>');
+    if (meta.strategy) tags.push('<span class="tag">合议: ' + escapeHtml(meta.strategy) + '</span>');
+    if (meta.fromCache) tags.push('<span class="tag">' + icon('database') + '缓存</span>');
+    if (meta.kbHits > 0) tags.push('<span class="tag">' + icon('database') + meta.kbHits + '</span>');
+    if (meta.searchHits > 0) tags.push('<span class="tag">' + icon('search') + meta.searchHits + '</span>');
+    if (meta.toolCalls && meta.toolCalls.length) tags.push('<span class="tag tool-tag">' + icon('tool') + meta.toolCalls.length + ' 工具</span>');
+    if (tags.length) {
+      const metaEl = document.createElement('div');
+      metaEl.className = 'meta';
+      metaEl.innerHTML = tags.join('');
+      msgContent.insertBefore(metaEl, body);
+    }
     // 工具调用明细
     if (meta.toolCalls && meta.toolCalls.length) {
       const toolBox = document.createElement('div');
       toolBox.className = 'tool-calls';
       meta.toolCalls.forEach(tc => {
+        const ok = !!(tc.result && tc.result.ok);
         const row = document.createElement('div');
         row.className = 'tool-row';
-        row.textContent = '🛠 调用 ' + (tc.tool || '') + ' ' + (tc.result && tc.result.ok ? '✓ 成功' : '✗ ' + (tc.result && tc.result.error || '失败'));
+        row.innerHTML = icon(ok ? 'check' : 'x') +
+          escapeHtml(tc.tool || '') +
+          ' · ' + (ok ? '成功' : escapeHtml((tc.result && tc.result.error) || '失败'));
         toolBox.appendChild(row);
       });
-      wrap.appendChild(toolBox);
+      msgContent.insertBefore(toolBox, body);
     }
   }
-  const body = document.createElement('div');
   body.innerHTML = renderCode(content);
-  wrap.appendChild(body);
   $('#messages').appendChild(wrap);
   $('#messages').scrollTop = $('#messages').scrollHeight;
   // 高亮
   if (window.hljs && typeof hljs.highlightElement === 'function') { wrap.querySelectorAll('pre code').forEach(b => { try { hljs.highlightElement(b); } catch (e) {} }); }
+  return wrap;
 }
 
 function addSystem(content, type = 'system') {
   const wrap = document.createElement('div');
   wrap.className = 'msg ' + type;
-  wrap.innerHTML = escapeHtml(content);
+  const contentEl = document.createElement('div');
+  contentEl.className = 'msg-content';
+  contentEl.innerHTML = '<div class="msg-body">' + escapeHtml(content) + '</div>';
+  wrap.appendChild(contentEl);
   $('#messages').appendChild(wrap);
   $('#messages').scrollTop = $('#messages').scrollHeight;
 }
@@ -159,10 +191,45 @@ function addTyping() {
   const wrap = document.createElement('div');
   wrap.className = 'msg model';
   wrap.id = 'typing';
-  wrap.innerHTML = '<div class="typing"><span></span><span></span><span></span></div>';
+  wrap.innerHTML = '<div class="avatar">' + icon('logo') + '</div>' +
+    '<div class="msg-content"><div class="typing"><span></span><span></span><span></span></div></div>';
   $('#messages').appendChild(wrap);
   $('#messages').scrollTop = $('#messages').scrollHeight;
   return wrap;
+}
+
+// ---------- 空状态 ----------
+const EMPTY_PROMPTS = [
+  '帮我看看 D:\\备份 目录下有什么',
+  '写个脚本统计各文件夹占用空间',
+  '解释一下 agent-loop.js 的执行流程',
+  '把今天的待办整理成清单'
+];
+
+function renderEmptyState() {
+  const box = $('#messages');
+  if (!box || box.querySelector('.msg') || box.querySelector('.empty-state')) return;
+  const el = document.createElement('div');
+  el.className = 'empty-state';
+  el.innerHTML = '<div class="es-logo">' + icon('logo') + '</div>' +
+    '<h2>今天想让它做点什么？</h2>' +
+    '<p>O-yuan 可以执行命令、读写文件、联网搜索、检索知识库，也能拆解复杂任务分给子代理。</p>' +
+    '<div class="es-chips">' + EMPTY_PROMPTS.map(p => '<button type="button" class="es-chip">' + escapeHtml(p) + '</button>').join('') + '</div>' +
+    '<div class="es-meta">Enter 发送 · Shift + Enter 换行</div>';
+  box.appendChild(el);
+  el.querySelectorAll('.es-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const input = $('#input');
+      input.value = btn.textContent;
+      input.focus();
+      autoResize();
+    });
+  });
+}
+
+function clearEmptyState() {
+  const el = document.querySelector('#messages .empty-state');
+  if (el) el.remove();
 }
 
 // ---------- 工作流面板 ----------
@@ -183,7 +250,7 @@ function renderWfPhases() {
   wfState.phases.forEach((p, i) => {
     const el = document.createElement('span');
     el.className = 'wf-phase' + (i < wfState.phaseIdx ? ' done' : i === wfState.phaseIdx ? ' active' : '');
-    el.innerHTML = (i < wfState.phaseIdx ? '✓ ' : i === wfState.phaseIdx ? '<span class="dot"></span>' : '○ ') + escapeHtml(p);
+    el.innerHTML = (i < wfState.phaseIdx ? icon('check') + ' ' : i === wfState.phaseIdx ? '<span class="dot"></span>' : '') + escapeHtml(p);
     box.appendChild(el);
   });
 }
@@ -208,10 +275,10 @@ function wfTool(tool, status, detail) {
   }
   if (status === 'running') {
     el.className = 'wf-tool running';
-    el.innerHTML = '<span class="spin">⟳</span> ' + escapeHtml(detail || tool);
+    el.innerHTML = '<span class="spin"></span> ' + escapeHtml(detail || tool);
   } else {
     el.className = 'wf-tool done';
-    el.innerHTML = '✓ ' + escapeHtml(detail || tool);
+    el.innerHTML = icon('check') + ' ' + escapeHtml(detail || tool);
   }
 }
 
@@ -226,11 +293,11 @@ function createThinkRow(text, running) {
   const summary = running ? latestLine(text) : firstLine(text);
   details.innerHTML =
     '<summary>' +
-      '<span class="think-icon">💭</span>' +
+      '<span class="think-icon">' + icon('think') + '</span>' +
       '<span class="think-title">Think</span>' +
       '<span class="think-sep"></span>' +
       '<span class="think-summary" data-follow-end="' + (running ? 'true' : '') + '">' + escapeHtml(summary) + '</span>' +
-      '<span class="think-chevron">›</span>' +
+      '<span class="think-chevron">' + icon('chevron') + '</span>' +
     '</summary>' +
     '<div class="think-body"></div>';
   details.querySelector('.think-body').textContent = text;
@@ -256,21 +323,21 @@ function createCommandCard({ name, state, summary, detail }) {
   if (state === 'running') {
     card.innerHTML =
       '<summary class="cmd-row">' +
-        '<span class="cmd-icon">⇄</span>' +
+        '<span class="cmd-icon">' + icon('terminal') + '</span>' +
         '<span class="cmd-title">' + escapeHtml(name) + '</span>' +
         '<span class="cmd-sep"></span>' +
         '<span class="cmd-summary">' + escapeHtml(summary || '运行中…') + '</span>' +
       '</summary>';
   } else {
-    const icon = state === 'error' ? '✕' : '✓';
+    const iconHtml = state === 'error' ? icon('x') : icon('check');
     card.innerHTML =
       '<details class="cmd-details">' +
         '<summary class="cmd-row">' +
-          '<span class="cmd-icon" data-state="' + state + '">' + icon + '</span>' +
+          '<span class="cmd-icon" data-state="' + state + '">' + iconHtml + '</span>' +
           '<span class="cmd-title">' + escapeHtml(name) + '</span>' +
           '<span class="cmd-sep"></span>' +
           '<span class="cmd-summary" data-error="' + (state === 'error' ? 'true' : '') + '">' + escapeHtml(summary || (state === 'error' ? '失败' : '完成')) + '</span>' +
-          '<span class="cmd-chevron">›</span>' +
+          '<span class="cmd-chevron">' + icon('chevron') + '</span>' +
         '</summary>' +
         '<pre class="cmd-body">' + escapeHtml(detail || summary || '') + '</pre>' +
       '</details>';
@@ -285,6 +352,7 @@ async function sendMessage() {
   if (!text) return;
   input.value = '';
   autoResize();
+  clearEmptyState();
   addMessage(text, 'user', { role: '我' });
   showWorkflow();
   addTyping();
@@ -304,6 +372,8 @@ async function sendMessage() {
     // 创建模型消息容器
     $('#typing').remove();
     let modelMsg = null;
+    let modelContent = null;
+    let modelBody = null;
     const cmdCards = new Map(); // tool名 -> 卡片元素
     const toolOrder = [];       // 工具调用顺序（用于分组）
     let thinkRow = null;        // 当前 Think 折叠行
@@ -319,14 +389,14 @@ async function sendMessage() {
         if (!todoBox) {
           todoBox = document.createElement('div');
           todoBox.className = 'todo-box';
-          if (modelMsg) modelMsg.insertBefore(todoBox, modelMsg.firstChild);
+          if (modelContent) modelContent.insertBefore(todoBox, modelBody);
           else $('#messages').appendChild(todoBox);
         }
-        todoBox.innerHTML = '<div class="todo-title">📋 执行计划</div>' +
+        todoBox.innerHTML = '<div class="todo-title">' + icon('layers') + '执行计划</div>' +
           steps.map((s, i) => {
             const cls = s.status === 'done' ? 'done' : s.status === 'active' ? 'active' : '';
-            const icon = s.status === 'done' ? '✓' : s.status === 'active' ? '<span class="todo-spin">⟳</span>' : (i + 1);
-            return '<div class="todo-step ' + cls + '"><span class="todo-idx">' + icon + '</span><span class="todo-text">' + escapeHtml(s.text) + '</span></div>';
+            const mark = s.status === 'done' ? icon('check') : s.status === 'active' ? '<span class="todo-spin"></span>' : (i + 1);
+            return '<div class="todo-step ' + cls + '"><span class="todo-idx">' + mark + '</span><span class="todo-text">' + escapeHtml(s.text) + '</span></div>';
           }).join('');
         $('#messages').scrollTop = ('#messages').scrollHeight;
       } else if (event === 'heartbeat') {
@@ -340,7 +410,7 @@ async function sendMessage() {
         if (data.status === 'running' && !isModel) {
           if (!cmdCards.has(name)) {
             const card = createCommandCard({ name, state: 'running', summary: data.detail || '运行中…' });
-            if (modelMsg && toolOrder.length > 0) modelMsg.appendChild(card);
+            if (modelContent) modelContent.insertBefore(card, modelBody);
             else $('#messages').appendChild(card);
             cmdCards.set(name, card);
             toolOrder.push(name);
@@ -348,7 +418,7 @@ async function sendMessage() {
             const card = cmdCards.get(name);
             card.setAttribute('data-state', 'running');
             card.innerHTML = '<summary class="cmd-row">' +
-              '<span class="cmd-icon">⇄</span>' +
+              '<span class="cmd-icon">' + icon('terminal') + '</span>' +
               '<span class="cmd-title">' + escapeHtml(name) + '</span>' +
               '<span class="cmd-sep"></span>' +
               '<span class="cmd-summary">' + escapeHtml(data.detail || '运行中…') + '</span>' +
@@ -367,11 +437,11 @@ async function sendMessage() {
             card.innerHTML =
               '<details class="cmd-details"' + (data.error ? ' data-error="true"' : '') + '>' +
                 '<summary class="cmd-row">' +
-                  '<span class="cmd-icon" data-state="' + (data.error ? 'error' : 'ok') + '">' + (data.error ? '✕' : '✓') + '</span>' +
+                  '<span class="cmd-icon" data-state="' + (data.error ? 'error' : 'ok') + '">' + (data.error ? icon('x') : icon('check')) + '</span>' +
                   '<span class="cmd-title">' + escapeHtml(name) + '</span>' +
                   '<span class="cmd-sep"></span>' +
                   '<span class="cmd-summary" data-error="' + (data.error ? 'true' : '') + '">' + escapeHtml(summary) + '</span>' +
-                  '<span class="cmd-chevron">›</span>' +
+                  '<span class="cmd-chevron">' + icon('chevron') + '</span>' +
                 '</summary>' +
                 '<pre class="cmd-body">' + escapeHtml(data.detail || summary) + '</pre>' +
               '</details>';
@@ -394,7 +464,7 @@ async function sendMessage() {
         // Think 思考折叠行
         if (!thinkRow) {
           thinkRow = createThinkRow(data.text || '', true);
-          if (modelMsg) modelMsg.appendChild(thinkRow);
+          if (modelContent) modelContent.insertBefore(thinkRow, modelBody);
           else $('#messages').appendChild(thinkRow);
         } else {
           updateThinkRow(thinkRow, data.text || '', true);
@@ -403,13 +473,13 @@ async function sendMessage() {
       } else if (event === 'token') {
         finalText += data.delta;
         if (!modelMsg) {
-          modelMsg = document.createElement('div');
-          modelMsg.className = 'msg model';
+          modelMsg = createMsgShell('model');
+          modelContent = modelMsg.querySelector('.msg-content');
+          modelBody = modelMsg.querySelector('.msg-body');
           $('#messages').appendChild(modelMsg);
         }
         // 正文 + 流式光标（简单可靠）
-        let body = modelMsg.querySelector('.msg-body');
-        if (!body) { body = document.createElement('div'); body.className = 'msg-body'; modelMsg.appendChild(body); }
+        const body = modelBody;
         const oldCur = body.querySelector('.stream-cursor');
         if (oldCur) oldCur.remove();
         const p = document.createElement('p');
@@ -446,21 +516,18 @@ async function sendMessage() {
       // done 事件带 reasoning 但 think 行未创建时补充（settled 态）
       if (meta.reasoning && !thinkRow) {
         thinkRow = createThinkRow(meta.reasoning, false);
-        modelMsg.insertBefore(thinkRow, modelMsg.firstChild);
+        modelContent.insertBefore(thinkRow, modelContent.firstChild);
       }
       if (thinkRow) thinkRow.setAttribute('data-state', 'ok');
-      const body = modelMsg.querySelector('.msg-body');
-      if (body) {
+      if (modelBody) {
         // 去掉流式光标
-        const cur = body.querySelector('.stream-cursor');
+        const cur = modelBody.querySelector('.stream-cursor');
         if (cur) cur.remove();
-        body.innerHTML = renderCode(finalText || '');
-      } else {
-        modelMsg.innerHTML = renderCode(finalText || '');
+        modelBody.innerHTML = renderCode(finalText || '');
       }
       if (window.hljs && typeof hljs.highlightElement === 'function') modelMsg.querySelectorAll('pre code').forEach(b => { try { hljs.highlightElement(b); } catch(e){} });
       // 无内容时给个占位
-      if (!finalText && !cmdCards.size) modelMsg.innerHTML = '<div class="msg-body"><p>（空回复）</p></div>';
+      if (!finalText && !cmdCards.size && modelBody) modelBody.innerHTML = '<p>（空回复）</p>';
     } else if (finalText) {
       addMessage(finalText, 'model', {});
     }
@@ -553,8 +620,11 @@ async function loadStatus() {
     $('#blacklist-n').textContent = s.blacklist.length;
     if ($('#session-turns')) $('#session-turns').textContent = s.session ? s.session.totalTurns : 0;
     // 原生
-    $('#native-badge').textContent = s.native ? '⚡ C++' : '⛏ JS';
-    $('#native-badge').title = s.native ? '原生加速已启用' : '原生扩展未编译，使用 JS 实现';
+    const nb = $('#native-badge');
+    if (nb) {
+      nb.innerHTML = icon('cpu') + '<b>' + (s.native ? 'C++' : 'JS') + '</b>';
+      nb.title = s.native ? '原生加速已启用' : '原生扩展未编译，使用 JS 实现';
+    }
     // 模型选择器（输入框旁）：列出所有已启用的模型
     const modelSel = $('#model-select');
     if (modelSel && s.models && s.models.length) {
@@ -747,7 +817,7 @@ function renderModels(models) {
       <div class="row"><label>API Key（可粘贴）</label>
         <div class="key-row">
           <input class="m-key" type="password" autocomplete="off" spellcheck="false" value="${escapeHtml(m.apiKey || '')}" placeholder="输入 API Key">
-          <button class="btn key-eye" type="button" title="显示/隐藏">👁</button>
+          <button class="btn key-eye" type="button" title="显示/隐藏">' + icon('eye') + '</button>
         </div>
       </div>
       <div class="row"><label>权重</label><input class="m-weight" type="number" step="0.1" min="0" max="2" value="${m.weight||1}"></div>
@@ -1058,7 +1128,7 @@ function init() {
       <div class="row"><label>API Key（可粘贴）</label>
         <div class="key-row">
           <input class="m-key" type="text" autocomplete="off" spellcheck="false">
-          <button class="btn key-eye" type="button" title="显示/隐藏">👁</button>
+          <button class="btn key-eye" type="button" title="显示/隐藏">' + icon('eye') + '</button>
         </div>
       </div>
       <div class="row"><label>权重</label><input class="m-weight" type="number" step="0.1" min="0" max="2" value="1"></div>
@@ -1079,7 +1149,7 @@ function init() {
   $('#save-models-btn').addEventListener('click', saveModels);
   $('#save-net-btn').addEventListener('click', saveNet);
   $('#set-password-btn').addEventListener('click', async () => {
-    const p = prompt('设置登录密码（至少 4 位，请自行设计）：');
+    const p = prompt('设置登录密码（至少 6 位，请自行设计并牢记）：');
     if (!p) return;
     try {
       await api('/api/setup/password', { method:'POST', body:{ password: p } });
@@ -1148,6 +1218,7 @@ function init() {
   loadStatus();
   loadSessionHistory();
   autoResize();
+  renderEmptyState();
 }
 
 document.addEventListener('DOMContentLoaded', init);

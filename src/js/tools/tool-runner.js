@@ -437,6 +437,13 @@ function inferType(desc) {
 function toolSchemas() {
   if (!features.isEnabled('toolCalling')) return [];
   return Object.entries(registry).map(([name, t]) => {
+    // 外部工具（如 MCP server 拉来的）自带完整 JSON Schema，直接透传，避免简化格式丢嵌套
+    if (t.rawSchema) {
+      return {
+        type: 'function',
+        function: { name, description: t.desc, parameters: t.rawSchema }
+      };
+    }
     const entries = Object.entries(t.params || {});
     const properties = {};
     const required = [];

@@ -4,7 +4,10 @@ node_modules/
 # 用户配置（含 API Key，切勿提交）
 config/config.json
 config/credentials.json
+config/auth.json
 config/.risk-state.json
+config/*.corrupt-*
+config/config.json.tmp-*
 config/kb/
 config/roles/
 config/skills/
@@ -32,6 +35,7 @@ start-mcp-gui.js
 # 测试产物
 tests/last-run.json
 tests/smoke-last.json
+tests/mcp-last.json
 tests/.tmp-*/
 
 .npmrc

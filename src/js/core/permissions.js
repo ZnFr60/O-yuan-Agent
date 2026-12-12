@@ -58,11 +58,31 @@ class PermissionManager {
     this.effective = 'medium';
   }
 
-  // 计算生效权限档位。Agent 控制权限与访问来源无关：始终等于配置的权限。
-  computeEffective({ lanEnabled, hasPassword }) {
-    const level = config.get(['permissions', 'global']) || 'medium';
+  // 计算生效权限档位。
+  // 规则：对外开放（绑定 0.0.0.0）却没设局域网密码时，强制把 full 压到 medium——
+  // 否则同网段任何人都能拿到命令执行权。
+  computeEffective(opts = {}) {
+    const configured = config.get(['permissions', 'global']) || 'medium';
+    let lan = opts.lanEnabled;
+    let hasPwd = opts.hasPassword;
+    if (lan == null || hasPwd == null) {
+      try {
+        const auth = require('./auth'); // 懒加载，避免模块初始化顺序问题
+        if (lan == null) lan = auth.lanEnabled();
+        if (hasPwd == null) hasPwd = auth.hasPassword();
+      } catch (e) {
+        lan = false;
+        hasPwd = true;
+      }
+    }
+    let level = configured;
+    let downgraded = false;
+    if (lan && !hasPwd && level === 'full') {
+      level = 'medium';
+      downgraded = true;
+    }
     this.effective = level;
-    return { effective: level, configured: level };
+    return { effective: level, configured, downgraded };
   }
 
   getLevel() { return this.effective; }
