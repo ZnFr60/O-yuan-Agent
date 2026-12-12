@@ -228,6 +228,49 @@ async function handleApi(req, res, parsed) {
     const title = sessionStore.rename(body.sessionId || 'default', body.title);
     return sendJSON(res, 200, { ok:true, title });
   }
+  // 导出会话：md 给人看，json 给程序用
+  if (p === '/api/session/export' && method === 'GET') {
+    const q = url.parse(req.url, true).query;
+    const sid = q.sessionId || 'default';
+    const fmt = String(q.format || 'md').toLowerCase() === 'json' ? 'json' : 'md';
+    const s = sessionStore.get(sid);
+    const history = s.history || [];
+    const title = s.title || '会话';
+    const exportedAt = new Date().toISOString();
+
+    if (fmt === 'json') {
+      const payload = JSON.stringify({
+        sessionId: sid,
+        title,
+        createdAt: s.createdAt,
+        updatedAt: s.updatedAt,
+        exportedAt,
+        events: s.events || [],
+        summary: s.summary || null,
+        messages: history
+      }, null, 2);
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="oyuan-session.json"'
+      });
+      return res.end(payload);
+    }
+
+    const lines = ['# ' + title, '', '> 导出时间: ' + exportedAt + ' · 会话: ' + sid, ''];
+    if (s.summary && s.summary.text) {
+      lines.push('## 会话摘要', '', s.summary.text, '');
+    }
+    for (const h of history) {
+      const role = h.role === 'user' ? '用户' : h.role === 'assistant' ? '助手' : h.role;
+      lines.push('## ' + role, '', String(h.content || ''), '');
+    }
+    const md = lines.join('\n');
+    res.writeHead(200, {
+      'Content-Type': 'text/markdown; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="oyuan-session.md"'
+    });
+    return res.end(md);
+  }
   // ---- 计划模式 ----
   if (p === '/api/plan/mode' && method === 'POST') {
     const body = await readBody(req);

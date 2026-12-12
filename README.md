@@ -25,7 +25,7 @@ O-yuan is an agent runtime that runs on your own machine. It wires model + tools
 | C++ 原生扩展 | ~350 行（可选，有 JS 降级） |
 | 运行时依赖 | 2 个（`ws`、`node-addon-api`） |
 | 内置工具 | 29 个 |
-| 测试用例 | 10 套，共 130 项 |
+| 测试用例 | 12 套，共 146 项 |
 
 ---
 
@@ -68,6 +68,8 @@ O-yuan is an agent runtime that runs on your own machine. It wires model + tools
 - 选中回复里任意文本 → 浮出「追问」按钮，自动转成引用
 - 每条回复可回滚（hover 显示按钮）
 - 停止按钮：中断正在运行的 agent loop，保留已生成内容
+- 会话导出：Markdown（给人看）/ JSON（含完整事件记录）
+- 快捷键：`Ctrl/Cmd + K` 聚焦输入、`Ctrl/Cmd + N` 新会话、`Ctrl/Cmd + ,` 设置
 
 ---
 
@@ -245,9 +247,11 @@ node tests/hooks-test.js              # 12 项 Hooks
 node tests/skills-test.js             # 10 项技能加载
 node tests/approval-test.js           # 12 项审批
 node tests/tool-summary-test.js       # 16 项状态行
+node tests/kb-test.js                 # 8 项知识库检索
+node tests/roles-test.js              # 8 项角色文件编辑
 ```
 
-共 130 项，默认全部离线运行，不消耗 API 额度。
+共 146 项，默认全部离线运行，不消耗 API 额度。
 
 ---
 

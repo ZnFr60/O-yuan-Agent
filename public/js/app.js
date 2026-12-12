@@ -504,6 +504,29 @@ async function stopRun() {
   toast('已停止');
 }
 
+// ---------- 会话导出 ----------
+// 用 fetch + blob 而不是给 <a> 直接挂 URL：局域网鉴权下需要带 Authorization 头
+async function exportSession(fmt) {
+  const url = '/api/session/export?sessionId=' + encodeURIComponent(state.sessionId) + '&format=' + fmt;
+  try {
+    const headers = {};
+    if (state.token) headers.Authorization = 'Bearer ' + state.token;
+    const res = await fetch(url, { headers });
+    if (!res.ok) { toast('导出失败: HTTP ' + res.status); return; }
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'oyuan-session.' + (fmt === 'json' ? 'json' : 'md');
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast('已导出 ' + (fmt === 'json' ? 'JSON' : 'Markdown'));
+  } catch (e) {
+    toast('导出失败: ' + e.message);
+  }
+}
+
 // ---------- 工具审批 ----------
 let pendingApproval = null;
 
@@ -1269,6 +1292,28 @@ async function init() {
   $('#send-btn').addEventListener('click', () => {
     if ($('#send-btn').dataset.mode === 'stop') { stopRun(); return; }
     sendMessage();
+  });
+
+  // 会话导出
+  $('#export-md-btn').addEventListener('click', () => exportSession('md'));
+  $('#export-json-btn').addEventListener('click', () => exportSession('json'));
+
+  // 快捷键：Ctrl/Cmd + K 聚焦输入、+ N 新会话、+ , 打开设置
+  document.addEventListener('keydown', (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (!mod || e.altKey) return;
+    const key = String(e.key || '').toLowerCase();
+    if (key === 'k') {
+      e.preventDefault();
+      const input = $('#input');
+      if (input) { input.focus(); input.select(); }
+    } else if (key === 'n') {
+      e.preventDefault();
+      newConversation();
+    } else if (key === ',') {
+      e.preventDefault();
+      openSettings();
+    }
   });
 
   // 手动压缩上下文
