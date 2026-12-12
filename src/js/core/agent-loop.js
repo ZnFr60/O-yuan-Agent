@@ -182,7 +182,7 @@ class AgentLoop {
       const results = await Promise.all(calls.map(async (tc, ci) => {
         const callId = callIds[ci];
         const toolName = tc.name;
-        const toolArgs = tc.arguments || {};
+        let toolArgs = tc.arguments || {};
         const sig = toolName + ':' + JSON.stringify(toolArgs);
         if (seenSigs.has(sig)) {
           const dupRes = { ok: false, error: '同一轮内重复调用 ' + toolName + '（参数完全相同），已跳过。请换一种方式或直接给出结论。' };
@@ -197,10 +197,14 @@ class AgentLoop {
 
         const before = await hooks.trigger('tool:before', { tool: toolName, args: toolArgs });
         if (before.blocked) {
-          const blockedRes = { ok: false, error: '工具被钩子拦截: ' + (before.reason || '') };
+          const blockedRes = { ok: false, error: '工具被钩子拦截: ' + (before.reason || ''), hookBlocked: true };
           toolCalls.push({ tool: toolName, args: toolArgs, result: blockedRes, callId });
           onToolEnd(toolName, blockedRes);
           return { callId, result: blockedRes, toolName, toolArgs };
+        }
+        // 钩子可以改写工具参数（例如自动补上 --yes）
+        if (before.data && before.data.args && typeof before.data.args === 'object') {
+          toolArgs = before.data.args;
         }
 
         let toolRes;
@@ -210,7 +214,13 @@ class AgentLoop {
           toolRes = { ok: false, error: '工具执行异常: ' + e.message };
         }
 
-        await hooks.trigger('tool:after', { tool: toolName, args: toolArgs, result: toolRes });
+        // tool:after 可以追加一段上下文说明，会随工具结果一起回填给模型
+        const after = await hooks.trigger('tool:after', { tool: toolName, args: toolArgs, result: toolRes });
+        if (after && after.context) {
+          toolRes = (toolRes && typeof toolRes === 'object')
+            ? { ...toolRes, hookContext: after.context }
+            : { ok: true, result: toolRes, hookContext: after.context };
+        }
 
         toolCalls.push({ tool: toolName, args: toolArgs, result: toolRes, callId });
         onToolEnd(toolName, toolRes);

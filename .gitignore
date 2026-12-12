@@ -42,3 +42,4 @@ tests/.tmp-*/
 
 .npmrc
 tests/rules-last.json
+tests/hooks-last.json
