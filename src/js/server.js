@@ -801,8 +801,14 @@ function start() {
       const parsed = url.parse(req.url || '/', true);
       if (parsed.pathname === '/mcp' && req.method === 'POST') {
         // MCP-GUI（嵌入主服务）
+        // mcpHandler 自己的 token 为空时是放行的，所以这里必须先过鉴权网关，
+        // 否则绑 0.0.0.0 时同网段任何人都能直接调 GUI 类工具。
+        const mcpGate = authGate(req);
+        if (!mcpGate.ok) { sendJSON(res, 401, { ok: false, ...mcpGate }); return; }
         mcpHandler(req, res);
       } else if (parsed.pathname === '/mcp/health' && req.method === 'GET') {
+        const mcpGate = authGate(req);
+        if (!mcpGate.ok) { sendJSON(res, 401, { ok: false, ...mcpGate }); return; }
         sendJSON(res, 200, mcpHealthInfo());
       } else if (parsed.pathname.startsWith('/api/') || parsed.pathname.startsWith('/v1/') || parsed.pathname === '/sdk') {
         await handleApi(req, res, parsed);
