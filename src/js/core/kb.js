@@ -151,7 +151,9 @@ function _kwMatch(q, t) {
 
 function _score(q, text) {
   const qn = _norm(q), tn = _norm(text);
-  return Math.min(1, _cosine(qn, tn) * 0.6 + _kwMatch(qn, tn) * 0.35 + (tn.length ? 0.05 : 0));
+  // 不再给「文本非空」白送基础分：那会让完全无关的文档也拿到分数，
+  // 中文短查询的字符 unigram 余弦本来就容易虚高，叠加基础分会造成误召回。
+  return Math.min(1, _cosine(qn, tn) * 0.6 + _kwMatch(qn, tn) * 0.4);
 }
 
 // 主线程检索（小知识库用）
@@ -198,7 +200,7 @@ function getWorkerScript() {
       const qn=norm(q), tn=norm(text);
       const cos=cosine(qn,tn);
       const kw=kwMatch(qn,tn);
-      return Math.min(1, cos*0.6 + kw*0.35 + (tn.length?0.05:0));
+      return Math.min(1, cos*0.6 + kw*0.4);
     }
     const out=[];
     for(const doc of docs){
