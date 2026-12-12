@@ -60,10 +60,19 @@ class OpenAIBridge {
     const rolePrompt = roles.enabled && roles.selectedRole ? roles.renderSystemPrompt(roles.selectedRole) : '';
 
     // 缓存
+    // basePrompt 只含 system；OpenAI 兼容入口的多轮历史在 messages 里，也要计入 key，
+    // 否则不同历史下问同一句话会命中同一份缓存答案。
+    const nonSystem = (body.messages || []).filter((m) => m && m.role !== 'system');
+    const historyMsgs = (nonSystem.length && nonSystem[nonSystem.length - 1].role === 'user')
+      ? nonSystem.slice(0, -1) : nonSystem;
+    const historyFingerprint = historyMsgs
+      .map((m) => (m.role || '') + ':' + (typeof m.content === 'string' ? m.content : JSON.stringify(m.content || '')))
+      .join('\n');
     const cacheKey = cache.buildKey({
       input: userMsg, role: rolePrompt || '', thinkLevel,
       kbFragments: (kbSnippets||[]).map(s=>s.snippet),
-      deliberationCfg: (config.get(['deliberation','mode'])||'weighted') + ':' + (body.model||'conclave')
+      deliberationCfg: (config.get(['deliberation','mode'])||'weighted') + ':' + (body.model||'conclave'),
+      basePrompt: basePrompt + (historyFingerprint ? '\n' + historyFingerprint : '')
     });
     let cached = null;
     if (cache.shouldUse(cacheKey)) cached = cache.get(cacheKey);
@@ -79,7 +88,9 @@ class OpenAIBridge {
     // 合议
     try {
       const result = await scheduler.deliberate({
-        basePrompt, userMsg, rolePrompt, kbSnippets, searchResults, thinkLevel
+        // 本层已用「完整历史」算过 cacheKey，合议内部不再自带缓存，
+        // 避免它在只含 system 的 basePrompt 上算出会跨历史串话的 key
+        basePrompt, userMsg, rolePrompt, kbSnippets, searchResults, thinkLevel, skipCache: true
       });
       risk.record({ tokens: est, modelId: result.results?.[0]?.modelId, cost: risk.estimateCost(est, result.results?.[0]?.modelId) });
       if (cache.shouldUse(cacheKey)) cache.set(cacheKey, { text: result.final.text, strategy: result.final.strategy });

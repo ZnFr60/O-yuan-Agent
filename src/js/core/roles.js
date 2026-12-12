@@ -30,26 +30,29 @@ const FIELD_ALIAS = {
 //   ---
 //   以及 frontmatter: name: xx / style: xx
 function parseRoleMd(content, file) {
+  // Windows 上写出的角色文件是 CRLF，部分编辑器还会带 BOM：先去掉 BOM，
+  // 后续所有分行/正则都按 \r?\n 处理，避免整个 frontmatter 解析失败。
+  const src = String(content == null ? '' : content).replace(/^\uFEFF/, '');
   const role = { id: path.basename(file, '.md'), name: '', style: '', rules: '', forbidden: '', background: '', appearance: '', tone: '', greeting: '', avatar: '', system: '', raw: content };
   // frontmatter
-  let body = content;
-  const fm = /^---\n([\s\S]*?)\n---/.exec(content);
+  let body = src;
+  const fm = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(src);
   if (fm) {
-    for (const line of fm[1].split('\n')) {
+    for (const line of fm[1].split(/\r?\n/)) {
       const m = /^\s*([\w\u4e00-\u9fa5]+)\s*[:：]\s*(.+)\s*$/.exec(line);
       if (m) {
         const field = FIELD_ALIAS[(m[1] || '').trim().toLowerCase()] || FIELD_ALIAS[m[1].trim()];
         if (field && role[field] === '') role[field] = m[2].trim();
       }
     }
-    body = content.slice(fm[0].length);
+    body = src.slice(fm[0].length);
   }
 
   // 以 # 开头的行：首个 # 标题视为角色名称（除非它匹配字段名），后续 ## 视为字段节
   let currentField = 'system';
   let titleSeen = false;
   const sectionLines = { name: [], style: [], rules: [], forbidden: [], background: [], appearance: [], tone: [], greeting: [], avatar: [], system: [] };
-  for (const line of body.split('\n')) {
+  for (const line of body.split(/\r?\n/)) {
     const heading = /^\s{0,3}#{1,6}\s+(.*)$/.exec(line);
     if (heading) {
       const t = heading[1].trim();
@@ -125,11 +128,15 @@ class RoleManager {
       appearance: role.appearance,
       tone: role.tone,
       greeting: role.greeting,
+      system: role.system,
       ...extraVars
     };
     // 组装人设模板
     let tmpl = '';
     if (role.name) tmpl += '你是 {name}。\n';
+    // 正文（用户手写人格）：不带 ## 字段标题的自由文本会被 parseRoleMd 收进 role.system，
+    // 之前模板漏了这一段，等于把用户手写的人设整段丢掉。
+    if (role.system) tmpl += '角色设定：\n{system}\n';
     if (role.appearance) tmpl += '形象设定：{appearance}\n';
     if (role.tone) tmpl += '说话语气：{tone}\n';
     if (role.style) tmpl += '回答风格：{style}\n';

@@ -241,7 +241,15 @@ class ChatStreamService {
       if (!toolRunner.isEnabled() || !toolRunner.toolSchemas().length) return false;
 
       const loadedSkills = skills.loadedContent ? skills.loadedContent() : '';
-      const sysContent = '你是O-yuan助手，可以调用工具完成任务。需要执行命令时用 run_command；需要看屏幕时用 gui_screenshot；需要搜索时用 web_search；需要查知识库时用 kb_query；需要委派独立任务时用 subagent；需要分阶段编排时用 workflow；需要加载技能时用 load_skill。'
+      // 工具优先级必须写明：否则模型写文件也会去 run_command 拼 PowerShell，既脆弱又难排查
+      const sysContent = '你是O-yuan助手，可以调用工具完成任务。工具使用优先级（按顺序遵守）：'
+        + '1) 写文件用 write_file（新建或整体覆盖），不要用 run_command 拼 shell 重定向；'
+        + '2) 改文件用 edit_file（精确字符串替换），不要用 run_command + sed/PowerShell 做替换；'
+        + '3) 读文件用 read_file（大文件用 offset/limit 分块）；'
+        + '4) 列目录用 list_dir，按模式找文件用 glob；'
+        + '5) 搜文件内容用 search_files；'
+        + '6) 只有以上工具做不了的事（运行脚本/程序、查询系统状态）才用 run_command；'
+        + '7) 看屏幕用 gui_screenshot；联网搜索用 web_search；查知识库用 kb_query；生成图片用 generate_image；委派独立任务用 subagent；分阶段编排用 workflow；加载技能用 load_skill。'
         + '调用工具后你会收到结果，请根据结果继续推理，直到任务完成并给出最终回答。'
         + (extraSystem ? '\n\n' + extraSystem : '')
         + (basePrompt ? '\n\n' + basePrompt : '')

@@ -81,14 +81,18 @@ class LruTtlCache {
     return api.normalizedHash;
   }
 
-  // 缓存 Key：归一化输入 + 角色 + 思考等级 + 知识库片段 + 合议配置
-  buildKey({ input, role, thinkLevel, kbFragments, deliberationCfg }) {
+  // 缓存 Key：归一化输入 + 角色 + 思考等级 + 知识库片段 + 合议配置 + 基础提示词哈希
+  // basePrompt（系统提示 + 多轮历史）必须参与 key：否则在不同对话历史下问同一句话会命中彼此的缓存。
+  buildKey({ input, role, thinkLevel, kbFragments, deliberationCfg, basePrompt }) {
+    const base = typeof basePrompt === 'string' ? basePrompt : '';
     const parts = [
       typeof input === 'string' ? input : '',
       typeof role === 'string' ? role : '',
       String(thinkLevel == null ? '' : thinkLevel),
       Array.isArray(kbFragments) ? kbFragments.join('|') : '',
-      typeof deliberationCfg === 'string' ? deliberationCfg : ''
+      typeof deliberationCfg === 'string' ? deliberationCfg : '',
+      // basePrompt 可能很长，先做一次 sha256 再拼进 key，避免 key 无限膨胀
+      base ? crypto.createHash('sha256').update(base, 'utf8').digest('hex').slice(0, 32) : ''
     ];
     const joined = parts.join('::');
     const hashFn = this.hashImpl;

@@ -1,4 +1,4 @@
-﻿// tool-runner.js - 工具调用链（Agent Loop 核心）
+// tool-runner.js - 工具调用链（Agent Loop 核心）
 // 把 Conclave 能力（GUI / 搜索 / 知识库）暴露为可调工具，
 // 模型可请求调用，工具结果回填给模型继续推理。
 'use strict';
@@ -60,7 +60,7 @@ const registry = {
     }
   },
   run_command: {
-    desc: '执行一条命令行命令并返回输出。当需要查看目录/文件、运行脚本、查询系统状态、修改文件等命令行任务时使用。参数: {command: "要执行的命令"}。',
+    desc: '执行一条命令行命令并返回输出。仅当没有更合适的工具时使用（运行脚本/程序、查询系统状态等）；读写文件请用 read_file/write_file/edit_file/list_dir，不要用 shell 拼接命令去读写文件。参数: {command: "要执行的命令"}。',
     params: { command: 'string', workdir: 'string', timeoutMs: 'number' },
     needsPermission: 'execAdvancedShell',
     run: async (args) => {
@@ -311,6 +311,19 @@ const registry = {
       return wf.fetch(args.url, { raw: args.raw, method: args.method, body: args.body });
     }
   },
+  // ---- 图像生成工具 ----
+  generate_image: {
+    desc: '根据文字提示词生成图片，返回图片 URL（实测约 11.5 秒一张，1024x1024）。当用户要求画图/生成插画/图标/海报素材时使用。参数: {prompt: "图像描述（越具体越好）", size: "尺寸，如 1024x1024(可选)"}。',
+    params: {
+      prompt: { type: 'string', description: '图像提示词（越具体越好：主体、风格、构图、光线）', required: true },
+      size: { type: 'string', description: '图片尺寸，格式 WxH，如 1024x1024（可选，默认 1024x1024）' }
+    },
+    needsPermission: 'fileRead',
+    run: async (args) => {
+      const imageGen = require('./image-gen');
+      return imageGen.generate(args.prompt, { size: args.size });
+    }
+  },
   // ---- Git 工具 ----
   git: {
     desc: 'Git 版本控制操作。action: status(状态)|log(日志)|diff(差异)|add(暂存)|commit(提交)|branch(分支)|checkout(切换分支)|pull(拉取)|push(推送)|remote(远程)|show(查看commit)|blame(追溯)。参数: {action: "操作类型", cwd: "仓库路径(可选)", file: "文件路径(用于diff/blame)", message: "提交信息(用于commit)", branch: "分支名(用于checkout)", files: "文件列表(用于add)", count: "日志条数(默认20)", repo: "仓库地址(用于clone)", target: "克隆目标目录(可选)"}。',
@@ -387,10 +400,11 @@ function guiModeActive() {
 function toolDescription() {
   if (!features.isEnabled('toolCalling')) return '';
   const lines = [];
-  lines.push('你是一个可以调用工具的智能体。当需要执行命令/读写文件/运行脚本/查询系统、获取屏幕、搜索、查知识库时，用以下工具：');
+  lines.push('你是一个可以调用工具的智能体。当需要读写文件/列目录/执行命令/生成图片/获取屏幕、搜索、查知识库时，用以下工具：');
   lines.push('使用原生 function calling 调用工具，系统会自动将工具结果返回给你继续推理。');
   lines.push('');
-  lines.push('【命令执行】当任务需要查看目录/文件内容、运行命令或脚本、查询系统状态时，用 run_command 工具，直接把要执行的命令放进 command 参数即可（如 {"tool":"run_command","args":{"command":"ls -la"}}）。命令输出会返回给你。');
+  lines.push('【工具优先级】写文件用 write_file；改文件用 edit_file；读文件用 read_file；列目录用 list_dir/glob；搜内容用 search_files。');
+  lines.push('【命令执行】只有上述工具做不了的事（运行脚本/程序、查询系统状态）才用 run_command，直接把要执行的命令放进 command 参数即可（如 {"tool":"run_command","args":{"command":"ls -la"}}）。不要用 shell 拼接命令来读写文件。');
   if (guiModeActive()) {
     lines.push('');
     lines.push('【GUI 模式已开启】你可以在普通对话中直接操作电脑屏幕：');

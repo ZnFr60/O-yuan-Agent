@@ -11,13 +11,18 @@ class SessionStore {
     this.sessions = new Map(); // sessionId -> { history, createdAt, updatedAt, title }
     this.maxTurns = 50;        // 保留最近多少轮（每轮含 user+assistant），可配置
     this.maxChars = 50000;     // 历史消息总字符上限，可配置
+    this.maxSessions = 300;    // 会话数量上限（按 updatedAt 淘汰最旧的），可配置
     this.storeFile = null;     // 持久化文件
+    this._dirty = false;       // 是否有尚未落盘的改动（退出时据此决定是否 flush）
+    this._lastSavedJson = null;// 上次落盘/加载的内容，内容未变则不重复写盘
+    this._exitHooked = false;  // 进程退出钩子是否已注册
   }
 
   init() {
     const c = config.get(['session']) || {};
     this.maxTurns = c.maxTurns || 50;
     this.maxChars = c.maxChars || 50000;
+    this.maxSessions = c.maxSessions || 300;
     // 持久化文件（logs/sessions.json，可配置自定义路径）
     const dir = c.dir ? config.resolveDir(c.dir) : config.resolveDir(path.join('logs'));
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -28,15 +33,25 @@ class SessionStore {
     // 配置里可关闭明文对话记录
     this.saveDialogueTxt = c.dialogueTxt !== false;
     this.load();
+    // 加载的历史可能超过上限（旧版本没有淘汰机制）：启动即裁掉最旧的
+    const evicted = this._enforceLimit();
+    if (evicted) {
+      logger.info('会话数量超限，已淘汰最旧会话', { evicted, maxSessions: this.maxSessions });
+      this.save();
+    }
+    this._registerExitHooks();
   }
 
   load() {
     try {
       if (fs.existsSync(this.storeFile)) {
-        const raw = JSON.parse(fs.readFileSync(this.storeFile, 'utf8'));
-        for (const [id, s] of Object.entries(raw)) {
+        const raw = fs.readFileSync(this.storeFile, 'utf8');
+        const parsed = JSON.parse(raw);
+        for (const [id, s] of Object.entries(parsed)) {
           this.sessions.set(id, { history: s.history || [], createdAt: s.createdAt || Date.now(), updatedAt: s.updatedAt || Date.now(), title: s.title || '', events: s.events || [] });
         }
+        // 记住磁盘上的原始内容：退出 flush 时内容没变就不重写，避免无意义落盘
+        this._lastSavedJson = raw;
         logger.info('会话历史已加载', { count: this.sessions.size });
       }
     } catch (e) {
@@ -47,22 +62,65 @@ class SessionStore {
   }
 
   save() {
+    this._dirty = true;
     // 防抖：500ms 内多次调用只写一次磁盘
     if (this._saveTimer) clearTimeout(this._saveTimer);
     this._saveTimer = setTimeout(() => this._flushSave(), 500);
   }
 
   _flushSave() {
+    this._saveTimer = null;
     try {
       const out = {};
       for (const [id, s] of this.sessions) {
         out[id] = { history: s.history, createdAt: s.createdAt, updatedAt: s.updatedAt, title: s.title || '', events: s.events || [] };
       }
+      const json = JSON.stringify(out, null, 1);
+      // 内容没变（例如测试还原过文件）：不落盘，避免把已还原的现场又写脏
+      if (json === this._lastSavedJson) { this._dirty = false; return; }
       // 原子写：临时文件 + rename，避免写到一半崩溃留下半截 JSON
       const tmp = this.storeFile + '.tmp-' + process.pid;
-      fs.writeFileSync(tmp, JSON.stringify(out, null, 1), 'utf8');
+      fs.writeFileSync(tmp, json, 'utf8');
       fs.renameSync(tmp, this.storeFile);
+      this._lastSavedJson = json;
+      this._dirty = false;
     } catch (e) { logger.warn('会话历史保存失败', { error: e.message }); }
+  }
+
+  // 立即同步落盘：取消防抖计时器，把待写内容写掉（信号/退出时调用）
+  flushSync() {
+    if (this._saveTimer) { clearTimeout(this._saveTimer); this._saveTimer = null; }
+    if (this._dirty) this._flushSave();
+  }
+
+  // 进程退出（SIGINT/SIGTERM/exit）时把防抖中的会话保存 flush 掉，避免最后几轮对话丢失
+  _registerExitHooks() {
+    if (this._exitHooked) return;
+    this._exitHooked = true;
+    const flush = () => { try { this.flushSync(); } catch (_) { /* 退出阶段不再抛异常 */ } };
+    process.once('exit', flush);
+    for (const sig of ['SIGINT', 'SIGTERM']) {
+      // 只挂一次；收到信号先 flush，再按默认语义退出（退出码 0）
+      process.once(sig, () => { flush(); process.exit(0); });
+    }
+  }
+
+  // 按 updatedAt 淘汰最旧会话，直到数量回到上限内。keepId 为本次刚访问的会话，永不淘汰。
+  _enforceLimit(keepId) {
+    let evicted = 0;
+    while (this.sessions.size > this.maxSessions) {
+      let oldestId = null;
+      let oldestAt = Infinity;
+      for (const [id, s] of this.sessions) {
+        if (id === keepId) continue;
+        const at = s.updatedAt || s.createdAt || 0;
+        if (at < oldestAt) { oldestAt = at; oldestId = id; }
+      }
+      if (oldestId == null) break;
+      this.sessions.delete(oldestId);
+      evicted++;
+    }
+    return evicted;
   }
 
   // 从用户首条消息提取会话标题（启发式：截取前 40 字符）
@@ -100,6 +158,8 @@ class SessionStore {
   get(id) {
     if (!this.sessions.has(id)) {
       this.sessions.set(id, { history: [], createdAt: Date.now(), updatedAt: Date.now(), title: '新会话' });
+      // get 也会创建会话（历史/恢复接口可能传入任意 id），同样受数量上限约束
+      if (this._enforceLimit(id)) this.save();
     }
     return this.sessions.get(id);
   }
@@ -124,11 +184,16 @@ class SessionStore {
     return s.history;
   }
 
+  // 明文对话记录文件路径（会话 id 做文件名净化，防止路径穿越）
+  _dialoguePath(id) {
+    return path.join(this.dialogueDir, String(id).replace(/[^a-zA-Z0-9_-]/g, '_') + '.txt');
+  }
+
   // 把一轮对话追加到明文 txt 记录文件（人类可读）
   appendDialogueTxt(id, userMsg, assistantText) {
     try {
       if (this.dialogueDir == null) return;
-      const file = path.join(this.dialogueDir, String(id).replace(/[^a-zA-Z0-9_-]/g, '_') + '.txt');
+      const file = this._dialoguePath(id);
       const ts = new Date().toLocaleString('zh-CN', { hour12: false });
       const line = '[' + ts + ']\n用户: ' + String(userMsg || '') + '\n助手: ' + String(assistantText || '') + '\n\n';
       fs.appendFileSync(file, line, 'utf8');
@@ -141,7 +206,7 @@ class SessionStore {
   getDialogueTxt(id) {
     try {
       if (this.dialogueDir == null) return '';
-      const file = path.join(this.dialogueDir, String(id).replace(/[^a-zA-Z0-9_-]/g, '_') + '.txt');
+      const file = this._dialoguePath(id);
       return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
     } catch (e) { return ''; }
   }
@@ -252,7 +317,19 @@ class SessionStore {
     return lines;
   }
 
-  clear(id) { this.sessions.delete(id); this.save(); }
+  clear(id) {
+    this.sessions.delete(id);
+    // 同时删除明文对话记录：clear 之后磁盘上不应还留着可读的旧对话
+    if (this.dialogueDir != null) {
+      try {
+        const file = this._dialoguePath(id);
+        if (fs.existsSync(file)) fs.unlinkSync(file);
+      } catch (e) {
+        logger.warn('对话明文删除失败', { id, error: e.message });
+      }
+    }
+    this.save();
+  }
   rename(id, title) {
     const s = this.get(id);
     if (title) s.title = String(title).slice(0, 40);
@@ -264,7 +341,7 @@ class SessionStore {
   stats() {
     let turns = 0;
     for (const s of this.sessions.values()) turns += s.history.length / 2;
-    return { activeSessions: this.sessions.size, totalTurns: Math.round(turns) };
+    return { activeSessions: this.sessions.size, maxSessions: this.maxSessions, totalTurns: Math.round(turns) };
   }
 }
 

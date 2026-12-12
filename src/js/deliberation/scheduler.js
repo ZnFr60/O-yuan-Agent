@@ -174,10 +174,12 @@ class DeliberationScheduler {
 
     // 尝试缓存（功能开关：缓存模块可关闭）
     const cacheEnabled = features.isEnabled('cache') && !skipCache;
+    // basePrompt = 系统提示 + 多轮历史：必须进 key，否则不同对话历史下的同一句话会共享缓存答案
     const cacheKey = cacheEnabled ? cache.buildKey({
       input: userMsg, role: roleId || rolePrompt || '',
       thinkLevel, kbFragments: (kbSnippets||[]).map(s=>s.snippet),
-      deliberationCfg: this.mode + ':' + eligible.map(m=>m.id+':'+m.weight).join(',')
+      deliberationCfg: this.mode + ':' + eligible.map(m=>m.id+':'+m.weight).join(','),
+      basePrompt: basePrompt || ''
     }) : null;
     if (cacheEnabled && cache.shouldUse(cacheKey)) {
       cache.remember(cacheKey);

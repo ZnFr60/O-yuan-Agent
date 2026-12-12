@@ -33,6 +33,9 @@ class WebhookRuntime {
     const c = config.get(['webhook']) || {};
     this.secret = c.secret || '';
     this.enabled = c.enabled !== false;
+    // 固定会话 id：早期实现按 deliveryId 新建 webhook-<id> 会话，每次投递都留一个永不清理的会话。
+    // 现在所有投递共用一个会话，历史轮数由 session 自身的上限控制。
+    this.sessionId = c.sessionId || 'webhook';
     for (const [id, rule] of Object.entries(BUILTIN_RULES)) {
       this.rules.set(id, { ...rule });
     }
@@ -72,19 +75,32 @@ class WebhookRuntime {
     let message;
     try { message = rule.buildMessage(d); } catch (e) { message = String(d.message || d.body || ''); }
     logger.info('Webhook 投递', { deliveryId: d.deliveryId, kind: d.kind, source: d.source, msgLen: String(message).length });
-    // 交给 agent 处理（后台执行，不阻塞响应）
-    const processing = (async () => {
+    // 先去重记录再异步处理：处理结果回填到同一条记录上（之前只有 pending:true，永远不知道成功与否）
+    const record = { deliveryId: d.deliveryId, kind: d.kind, source: d.source, receivedAt: d.receivedAt, pending: true };
+    this.deliveries.unshift(record);
+    if (this.deliveries.length > this.maxDeliveries) this.deliveries.length = this.maxDeliveries;
+    // 交给 agent 处理（后台执行，不阻塞响应）；固定会话 id，不再为每次投递新建会话
+    const sessionId = this.sessionId;
+    (async () => {
       try {
-        const result = await chatService.handleMessage(message, { sessionId: 'webhook-' + d.deliveryId });
-        return result.final ? result.final.text : (result.text || '');
+        const result = await chatService.handleMessage(message, { sessionId });
+        const text = result && result.final ? result.final.text : (result && result.text) || '';
+        record.pending = false;
+        record.ok = true;
+        record.doneAt = Date.now();
+        record.sessionId = sessionId;
+        record.resultLength = String(text || '').length;
+        record.result = String(text || '').slice(0, 200); // 只留摘要，避免投递记录膨胀
+        logger.info('Webhook 处理完成', { deliveryId: d.deliveryId, resultLength: record.resultLength });
       } catch (e) {
+        record.pending = false;
+        record.ok = false;
+        record.doneAt = Date.now();
+        record.sessionId = sessionId;
+        record.error = e.message;
         logger.warn('Webhook 处理失败', { deliveryId: d.deliveryId, error: e.message });
-        return null;
       }
     })();
-    // 记录投递
-    this.deliveries.unshift({ deliveryId: d.deliveryId, kind: d.kind, source: d.source, receivedAt: d.receivedAt, pending: true });
-    if (this.deliveries.length > this.maxDeliveries) this.deliveries.length = this.maxDeliveries;
     // 立即返回，处理异步进行
     return { ok: true, deliveryId: d.deliveryId, processing: true };
   }
@@ -93,6 +109,7 @@ class WebhookRuntime {
     return {
       enabled: this.enabled,
       hasSecret: !!this.secret,
+      sessionId: this.sessionId || 'webhook',
       rules: Array.from(this.rules.entries()).map(([id, r]) => ({ id, kind: r.kind, description: r.description || '' })),
       deliveries: this.deliveries
     };
