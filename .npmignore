@@ -1,0 +1,36 @@
+# .npmignore - 发布时排除不该进包的东西
+# 注意：package.json 的 files 是白名单，这里是白名单内部的二次排除。
+
+# 桌面壳的构建产物与缓存（源码保留，别人 clone 后自己 build）
+desktop/.cache/
+desktop/*.exe
+desktop/*.dll
+desktop/*.pdb
+desktop/obj/
+
+# 测试产物（不是测试代码）
+tests/*-last.json
+tests/.tmp-*/
+tests/fixtures/.tmp-*/
+
+# 运行时数据（绝不发布：可能含 API Key / 会话内容）
+config/config.json
+config/auth.json
+config/credentials.json
+config/.risk-state.json
+config/*.corrupt-*
+logs/
+plugins/
+
+# 开发/本地文件
+node_modules/
+.git/
+.github/
+.vscode/
+*.log
+.DS_Store
+Thumbs.db
+
+# 必须包含原生扩展
+!prebuilds/
+!prebuilds/**
