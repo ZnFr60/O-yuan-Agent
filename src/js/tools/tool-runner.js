@@ -6,6 +6,7 @@ const logger = require('../core/logger');
 const permissions = require('../core/permissions');
 const features = require('../core/features');
 const config = require('../core/config');
+const checkpoint = require('../core/checkpoint');
 
 const registry = {
   gui_screenshot: {
@@ -486,6 +487,10 @@ async function executeTool(name, args) {
     return { ok: false, error: '权限不足: ' + name + ' 需要 ' + tool.needsPermission + '(当前' + permissions.effective + ')' };
   }
   try {
+    // 写文件之前打快照：回滚时能还原到「这轮对话之前」的状态
+    if ((name === 'write_file' || name === 'edit_file') && args && args.path) {
+      try { checkpoint.snapshot(args.path); } catch (e) { /* 快照失败不影响主流程 */ }
+    }
     const result = await tool.run(args || {});
     logger.info('工具调用成功', { tool: name });
     return { ok: true, result };

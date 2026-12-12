@@ -797,6 +797,35 @@ textarea::placeholder, input::placeholder { color: var(--text-faint); }
   animation: blink 1s step-end infinite;
 }
 
+/* 消息操作条（hover 显示） */
+.msg-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity var(--transition), transform var(--transition);
+  pointer-events: none;
+}
+.msg:hover .msg-actions, .msg:focus-within .msg-actions {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.msg-action-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 26px; padding: 0 9px;
+  font-family: inherit; font-size: 11.5px;
+  color: var(--text-dim);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+.msg-action-btn .icon { width: 12px; height: 12px; }
+.msg-action-btn:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+
 /* ---------- 弹窗 ---------- */
 .modal-overlay {
   position: fixed; inset: 0;

@@ -36,6 +36,7 @@ const webhook = require('./core/webhook');
 const credentials = require('./core/credentials');
 const hooks = require('./core/hooks');
 const auth = require('./core/auth');
+const checkpoint = require('./core/checkpoint');
 const mcpManager = require('./tools/mcp-manager');
 
 const ROOT = config.root();
@@ -262,6 +263,22 @@ async function handleApi(req, res, parsed) {
       toolCalls: true,
       version: require('../../package.json').version
     });
+  }
+
+  // ---- 检查点 / 回滚 ----
+  if (p === '/api/checkpoints' && method === 'GET') {
+    const q = url.parse(req.url, true).query;
+    const sid = q.sessionId || 'default';
+    return sendJSON(res, 200, { ok: true, sessionId: sid, checkpoints: checkpoint.list(sid) });
+  }
+  if (p === '/api/checkpoints/restore' && method === 'POST') {
+    const body = await readBody(req);
+    const r = checkpoint.restore(body.sessionId || 'default', body.id);
+    return sendJSON(res, r.ok ? 200 : 404, r);
+  }
+  if (p === '/api/checkpoints/prune' && method === 'POST') {
+    checkpoint.prune();
+    return sendJSON(res, 200, { ok: true });
   }
 
   // ---- MCP 管理 ----
@@ -665,6 +682,7 @@ function start() {
   credentials.init();
   hooks.init();
   auth.init();
+  checkpoint.init();
   // MCP 连接可能较慢（要拉起子进程），不阻塞启动
   mcpManager.init().catch((e) => logger.warn('MCP 初始化失败', { error: e.message }));
   startMcpGuiServer();

@@ -553,6 +553,15 @@ async function sendMessage() {
       if (window.hljs && typeof hljs.highlightElement === 'function') modelMsg.querySelectorAll('pre code').forEach(b => { try { hljs.highlightElement(b); } catch(e){} });
       // 无内容时给个占位
       if (!finalText && !cmdCards.size && modelBody) modelBody.innerHTML = '<p>（空回复）</p>';
+      // 版本即消息：每条回复挂一个可回滚的检查点
+      if (meta.checkpointId && !meta.aborted) {
+        modelMsg.dataset.checkpoint = meta.checkpointId;
+        const bar = document.createElement('div');
+        bar.className = 'msg-actions';
+        bar.innerHTML = '<button type="button" class="msg-action-btn restore-btn" data-ck="' + meta.checkpointId + '">' +
+          icon('refresh') + '回滚到此</button>';
+        modelMsg.querySelector('.msg-content').appendChild(bar);
+      }
     } else if (finalText) {
       addMessage(finalText, 'model', {});
     }
@@ -1017,6 +1026,21 @@ function init() {
   $('#send-btn').addEventListener('click', () => {
     if ($('#send-btn').dataset.mode === 'stop') { stopRun(); return; }
     sendMessage();
+  });
+
+  // 回滚：事件委托，避免每条消息重复绑定
+  $('#messages').addEventListener('click', async (e) => {
+    const btn = e.target.closest && e.target.closest('.restore-btn');
+    if (!btn) return;
+    const ck = btn.dataset.ck;
+    if (!ck) return;
+    if (!window.confirm('回滚到这条消息之前？\n\n会还原被修改的文件，对话不会被撤销。\n（通过持久化 shell 直接改的文件不在追踪范围内）')) return;
+    try {
+      const r = await api('/api/checkpoints/restore', { method: 'POST', body: { sessionId: state.sessionId, id: ck } });
+      const okCount = (r.results || []).filter(x => x.ok).length;
+      const bad = (r.results || []).filter(x => !x.ok);
+      toast('已回滚 ' + okCount + ' 个文件' + (bad.length ? '，' + bad.length + ' 个失败' : ''));
+    } catch (err) { toast('回滚失败: ' + err.message); }
   });
   $('#input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }

@@ -22,6 +22,7 @@ const permissions = require('../core/permissions');
 const agentLoop = require('../core/agent-loop');
 const planMode = require('../core/plan-mode');
 const skills = require('../core/skills');
+const checkpoint = require('../core/checkpoint');
 
 class ChatStreamService {
   planWorkflow({ useRag, useSearch, hasRole, canDeliberate }) {
@@ -162,6 +163,7 @@ class ChatStreamService {
     let finalText = '';
     let strategy = 'single';
     let turnTokens = 0;
+    let lastCheckpointId = null;
     let contributors = [];
     let toolCalls = [];
     let reasoningText = '';
@@ -280,7 +282,12 @@ class ChatStreamService {
 
       let firstToken = true;
       let stepIdx = 0;
-      const loopResult = await agentLoop.run({
+      let checkpointId = null;
+      let loopResult;
+      try {
+        // 本轮开始：建检查点，后续 write_file / edit_file 会在写入前快照
+        checkpointId = checkpoint.begin(sessionId, { message: String(message || '').slice(0, 120) });
+        loopResult = await agentLoop.run({
         modelCfg,
         systemPrompt: sysContent,
         userMessage: message,
@@ -322,7 +329,10 @@ class ChatStreamService {
           emit('heartbeat', { phase, t: Date.now() });
         },
         signal: signal || null
-      });
+        });
+      } finally {
+        checkpoint.end();
+      }
 
       // 检查错误
       if (loopResult.error && !loopResult.text) {
@@ -341,7 +351,7 @@ class ChatStreamService {
         emit('todo', { steps: todoSteps, current: todoSteps.length });
       }
 
-      return { used: toolCalls.length > 0 || !!loopResult.text, tokens: loopResult.usageTotal || 0 };
+      return { used: toolCalls.length > 0 || !!loopResult.text, tokens: loopResult.usageTotal || 0, checkpointId };
     };
 
     try {
@@ -362,6 +372,7 @@ class ChatStreamService {
         const stepRes = await agentLoopStep(m, advice);
         const usedTools = !!(stepRes && stepRes.used);
         if (stepRes && stepRes.tokens) turnTokens += stepRes.tokens;
+        if (stepRes && stepRes.checkpointId) lastCheckpointId = stepRes.checkpointId;
         contributors = [m.id];
         strategy = canDeliberate ? 'deliberation+tool' : 'single+tool';
         if (!usedTools && !finalText) await runSingle(m);
@@ -415,7 +426,7 @@ class ChatStreamService {
     if (toolCalls.length) sessionStore.recordEvent(sessionId, 'turn/tool_calls', { toolCalls });
     if (features.isEnabled('sessionMemory')) sessionStore.push(sessionId, message, finalText, { meta: toolCalls.length ? { toolCalls } : undefined });
 
-    emit('done', { text: finalText, strategy, contributors, mode: canDeliberate ? 'deliberation' : 'single', sessionId, toolCalls, reasoning: reasoningText || undefined, todoSteps: todoSteps || undefined });
+    emit('done', { text: finalText, strategy, contributors, mode: canDeliberate ? 'deliberation' : 'single', sessionId, toolCalls, reasoning: reasoningText || undefined, todoSteps: todoSteps || undefined, checkpointId: lastCheckpointId || undefined });
   }
 }
 
