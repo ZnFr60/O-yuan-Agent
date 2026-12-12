@@ -406,6 +406,68 @@ async function decideApproval(allowed, remember) {
   }
 }
 
+// ---------- 选中即追问 ----------
+// 选中消息里的任意文本，浮出「追问」按钮；点击把选中内容转成引用插入输入框。
+function setupSelectionReply() {
+  const box = $('#messages');
+  if (!box) return;
+  let floatBtn = null;
+  let lastText = '';
+
+  const hide = () => {
+    if (floatBtn) { floatBtn.remove(); floatBtn = null; }
+  };
+
+  const show = (x, y, text) => {
+    hide();
+    lastText = text;
+    floatBtn = document.createElement('button');
+    floatBtn.type = 'button';
+    floatBtn.className = 'selection-reply';
+    floatBtn.innerHTML = icon('think') + '<span>追问</span>';
+    floatBtn.style.left = x + 'px';
+    floatBtn.style.top = y + 'px';
+    // mousedown 而不是 click：避免选区被浏览器清空后拿不到文本
+    floatBtn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const input = $('#input');
+      const quoted = lastText.split('\n').map(l => '> ' + l).join('\n');
+      input.value = quoted + '\n\n' + input.value;
+      input.focus();
+      try { input.setSelectionRange(input.value.length, input.value.length); } catch (_) { /* ignore */ }
+      autoResize();
+      hide();
+    });
+    document.body.appendChild(floatBtn);
+  };
+
+  box.addEventListener('mouseup', () => {
+    // 延后一帧，让浏览器先完成选区
+    setTimeout(() => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) { hide(); return; }
+      const text = String(sel.toString() || '').trim();
+      if (text.length < 2) { hide(); return; }
+      let range;
+      try { range = sel.getRangeAt(0); } catch (e) { hide(); return; }
+      if (!range || !box.contains(range.commonAncestorContainer)) { hide(); return; }
+      const rect = range.getBoundingClientRect();
+      if (!rect || (rect.width === 0 && rect.height === 0)) { hide(); return; }
+      show(rect.left + rect.width / 2, rect.top - 36, text.slice(0, 4000));
+    }, 0);
+  });
+
+  // 滚动或点击别处就收起
+  box.addEventListener('scroll', hide, { passive: true });
+  document.addEventListener('mousedown', (e) => {
+    if (floatBtn && !floatBtn.contains(e.target)) hide();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') hide();
+  });
+}
+
 async function sendMessage() {
   const input = $('#input');
   const text = input.value.trim();
@@ -1325,6 +1387,7 @@ function init() {
   loadSessionHistory();
   autoResize();
   renderEmptyState();
+  setupSelectionReply();
 }
 
 document.addEventListener('DOMContentLoaded', init);
