@@ -254,6 +254,9 @@ function startMosaic(canvas, src, grid) {
       const cell = size / GRID;
       const time = t / 1000;
       const cx = GRID / 2, cy = GRID / 2;
+      // 浅色主题下白色方块会完全看不见，换成深色
+      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      const rgb = isLight ? '15,23,42' : '255,255,255';
       // 按亮度分桶设置 fillStyle，减少样式切换；桶多一些避免出现亮度带
       const BUCKETS = 12;
       const buckets = [];
@@ -281,7 +284,7 @@ function startMosaic(canvas, src, grid) {
         const list = buckets[b];
         if (!list.length) continue;
         const a = Math.min(0.85, (b + 1) / BUCKETS * 0.42);
-        ctx.fillStyle = 'rgba(255,255,255,' + a.toFixed(3) + ')';
+        ctx.fillStyle = 'rgba(' + rgb + ',' + a.toFixed(3) + ')';
         for (let i = 0; i < list.length; i += 2) {
           const c = list[i];
           const wave = list[i + 1];
@@ -1083,7 +1086,7 @@ function renderModels(models) {
       <div class="row"><label>模型 ID</label>
         <div class="model-id-row">
           <input class="m-model" value="${escapeHtml(m.model||'')}" placeholder="填模型ID，或点右侧自动检测">
-          <button class="btn m-detect" type="button" title="自动检测该供应商可用模型">🔍 自动检测</button>
+          <button class="btn m-detect" type="button" title="自动检测该供应商可用模型">${icon('search')} 自动检测</button>
           <select class="m-detect-list hidden" title="选择检测到的模型"></select>
         </div>
       </div>
@@ -1091,7 +1094,7 @@ function renderModels(models) {
       <div class="row"><label>API Key（可粘贴）</label>
         <div class="key-row">
           <input class="m-key" type="password" autocomplete="off" spellcheck="false" value="${escapeHtml(m.apiKey || '')}" placeholder="输入 API Key">
-          <button class="btn key-eye" type="button" title="显示/隐藏">' + icon('eye') + '</button>
+          <button class="btn key-eye" type="button" title="显示/隐藏">${icon('eye')}</button>
         </div>
       </div>
       <div class="row"><label>权重</label><input class="m-weight" type="number" step="0.1" min="0" max="2" value="${m.weight||1}"></div>
@@ -1444,7 +1447,7 @@ async function init() {
       <div class="row"><label>API Key（可粘贴）</label>
         <div class="key-row">
           <input class="m-key" type="text" autocomplete="off" spellcheck="false">
-          <button class="btn key-eye" type="button" title="显示/隐藏">' + icon('eye') + '</button>
+          <button class="btn key-eye" type="button" title="显示/隐藏">${icon('eye')}</button>
         </div>
       </div>
       <div class="row"><label>权重</label><input class="m-weight" type="number" step="0.1" min="0" max="2" value="1"></div>
