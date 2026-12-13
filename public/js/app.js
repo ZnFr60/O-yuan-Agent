@@ -741,10 +741,11 @@ function applyEffort(slot, persist) {
   if (trigLevel) trigLevel.textContent = EFFORT_LABELS[lv];
 
   const cv = $('#effort-sparks');
-  // 只在面板打开、max 档、且没开轻量/减弱动效时才放粒子
+  // 注意：这里不受 state.lite 限制。lite 模式是为了省掉背景马赛克那种
+  // 常驻重绘的开销，而粒子只在面板打开且 max 档时才跑，开销很小。
   const panelOpen = !$('#effort-pop').classList.contains('hidden');
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (lv === 3 && panelOpen && !state.lite && !reduced) startSparks(cv);
+  if (lv === 3 && panelOpen && !reduced) startSparks(cv);
   else stopSparks(cv);
 
   if (persist) {
