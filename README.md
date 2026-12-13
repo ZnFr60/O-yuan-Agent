@@ -1,5 +1,10 @@
 # O-yuan (启原)
 
+[![npm](https://img.shields.io/npm/v/o-yuan?color=22C55E)](https://www.npmjs.com/package/o-yuan)
+[![release](https://img.shields.io/github/v/release/ZnFr60/O-yuan-Agent?color=22C55E)](https://github.com/ZnFr60/O-yuan-Agent/releases)
+[![license](https://img.shields.io/github/license/ZnFr60/O-yuan-Agent?color=blue)](LICENSE)
+[![tests](https://img.shields.io/badge/tests-152%20passed-22C55E)](#测试--tests)
+
 > 一个可自托管的 Agent 运行时：原生工具调用、Web 界面、单进程零框架。
 >
 > A self-hosted agent runtime: native tool calling, a web UI, and a zero-framework single process.
@@ -90,24 +95,30 @@ O-yuan is an agent runtime that runs on your own machine. It wires model + tools
 
 ## 安装 / Installation
 
-### 环境
+### 方式一：Windows 安装包（最简单）
 
-- Node.js >= 16
-- Python 3.x + `pyautogui` + `Pillow`（仅 GUI 自动化需要，可选）
+[![Download](https://img.shields.io/badge/下载-O--Yuan--Setup--3.2.2.exe-22C55E?style=for-the-badge)](https://github.com/ZnFr60/O-yuan-Agent/releases/download/v3.2.2/O-Yuan-Setup-3.2.2.exe)
 
-### npm 全局安装
+装包 **1.35 MB**，不打包 Chromium，用系统自带的 WebView2 Runtime。双击安装 → 桌面快捷方式 → 完成。
+用户级安装（`%LOCALAPPDATA%\Programs\O-yuan`），不需要管理员权限，可在「应用和功能」里卸载。
+
+**只需要 Node.js 在 PATH 里**，其余依赖都打进包里了。
+
+> exe 未做代码签名，首次运行 Windows SmartScreen 可能提示「未知发布者」，点「更多信息 → 仍要运行」。
+
+### 方式二：npm 全局安装
 
 ```bash
-npm install -g o-yuan
+npm install -g o-yuan@3.2.2
 oyuan start              # 默认 127.0.0.1:3088
 oyuan start --port 8080
 oyuan status
 oyuan config             # 查看配置文件路径
 ```
 
-然后打开 `http://127.0.0.1:3088`。
+然后打开 `http://127.0.0.1:3088`。适合 macOS / Linux，或者想用浏览器而不是桌面壳的 Windows 用户。
 
-### 从源码
+### 方式三：从源码
 
 ```bash
 git clone https://github.com/ZnFr60/O-yuan-Agent.git
@@ -116,15 +127,13 @@ npm install
 npm start
 ```
 
-### 桌面壳（可选，Windows）
+### 环境要求
 
-**方式一：直接下载安装包**
+- **Node.js >= 16**（三种方式都需要）
+- Python 3.x + `pyautogui` + `Pillow`（仅 GUI 自动化需要，可选）
+- WebView2 Runtime（仅桌面壳需要，Win10/11 通常已自带）
 
-[![Download](https://img.shields.io/badge/下载-O--Yuan--Setup--3.2.2.exe-22C55E)](https://github.com/ZnFr60/O-yuan-Agent/releases/download/v3.2.2/O-Yuan-Setup-3.2.2.exe)
-
-安装包约 1.35 MB，不打包 Chromium，使用系统自带的 WebView2 Runtime。双击安装，会创建桌面和开始菜单快捷方式，可在「应用和功能」里卸载。
-
-**方式二：从源码构建**
+### 桌面壳：从源码构建
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File desktop\build.ps1
@@ -132,6 +141,7 @@ powershell -ExecutionPolicy Bypass -File desktop\build.ps1
 ```
 
 首次构建会下载 WebView2 SDK（约 8.7 MB）。不需要 .NET SDK，用 Windows 自带的 `csc.exe`。
+打包成安装包需要 [NSIS](https://nsis.sourceforge.io/)：`makensis desktop\installer.nsi`。
 
 **内存实测约 314 MB**（主进程 40 + WebView2 276）。和浏览器打开同一页面是一个量级——WebView2 和浏览器共用 Chromium 内核，省的是安装体积和启动开销，不是运行时内存。有轻量模式（`?lite=1`）会关掉模糊、动画和外部字体，但实测只省约 30 MB。
 
