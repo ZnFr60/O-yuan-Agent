@@ -124,16 +124,44 @@
         <div class="composer">
           <div class="composer-main">
             <textarea id="input" rows="1" placeholder="输入消息，Enter 发送，Shift + Enter 换行"></textarea>
-            <button id="send-btn" class="send-btn" title="发送" aria-label="发送">
-              <svg class="icon"><use href="#i-send"/></svg>
-            </button>
           </div>
-          <div class="composer-actions">
-            <select id="model-select" class="model-select" title="选择模型">
-              <option value="">自动选择</option>
-            </select>
+          <div class="composer-bar">
             <span class="mode-chip" id="mode-chip">加权投票</span>
-            <span class="hint">三级权限 · <span id="think-chip">high</span></span>
+            <div class="composer-right">
+              <button class="effort-trigger" id="effort-trigger" title="模型与推理强度">
+                <span id="effort-trigger-model">自动</span>
+                <span class="ef-dot">·</span>
+                <span id="effort-trigger-level">high</span>
+                <svg class="icon ef-chevron"><use href="#i-chevron"/></svg>
+              </button>
+              <button id="send-btn" class="send-btn" title="发送" aria-label="发送">
+                <svg class="icon"><use href="#i-send"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- 向上弹出的模型 / 推理强度面板 -->
+          <div class="effort-pop hidden" id="effort-pop">
+            <div class="ef-pop-head">
+              <span class="ef-end">随性</span>
+              <span class="ef-title" id="ef-pop-title">high</span>
+              <span class="ef-end">深入</span>
+            </div>
+            <div class="effort-wrap" id="effort-wrap" data-level="2">
+              <canvas class="effort-sparks" id="effort-sparks"></canvas>
+              <input type="range" id="effort-slider" min="0" max="3" step="0.01" value="2">
+              <div class="effort-ticks" id="effort-ticks">
+                <span data-lv="0">不思考</span>
+                <span data-lv="1">low</span>
+                <span data-lv="2">high</span>
+                <span data-lv="3">max</span>
+              </div>
+            </div>
+            <div class="ef-cost-row">
+              <span>预估成本</span>
+              <span class="effort-cost" id="effort-cost">1.4x</span>
+            </div>
+            <div class="ef-models" id="ef-models"></div>
           </div>
         </div>
       </div>
@@ -202,20 +230,7 @@
               <option value="deep">深度二次汇总</option>
             </select>
             <p class="perm-note" id="mode-note"></p>
-            <div class="effort-head">
-              <label>推理强度</label>
-              <span class="effort-cost" id="effort-cost">1.0x</span>
-            </div>
-            <div class="effort-wrap" id="effort-wrap" data-level="2">
-              <canvas class="effort-sparks" id="effort-sparks"></canvas>
-              <input type="range" id="effort-slider" min="0" max="3" step="1" value="2">
-              <div class="effort-ticks" id="effort-ticks">
-                <span data-lv="0">不思考</span>
-                <span data-lv="1">low</span>
-                <span data-lv="2">high</span>
-                <span data-lv="3">max</span>
-              </div>
-            </div>
+            <p class="perm-note">推理强度与模型选择已移到输入框右下角，点「模型 · 档位」即可调整。</p>
             <label>思考控制</label>
             <select id="think-mode">
               <option value="native">native（原生参数）</option>

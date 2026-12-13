@@ -17,7 +17,9 @@ const state = {
   sessionId: localStorage.getItem('conclave_session') || ('s-' + Date.now().toString(36)),
   bg: { enabled: false, url: '', opacity: 30, blur: 0 },
   running: false,
-  lite: false
+  lite: false,
+  selectedModel: '',
+  modelOptions: []
 };
 
 // 轻量模式：?lite=1 或 localStorage 里的开关。
@@ -693,26 +695,70 @@ function stopSparks(cv) {
 function applyEffort(slot, persist) {
   const wrap = $('#effort-wrap');
   if (!wrap) return;
-  const lv = Math.max(0, Math.min(3, Number(slot) || 0));
+  const raw = Math.max(0, Math.min(3, Number(slot) || 0));
+  const lv = Math.round(raw);
   wrap.dataset.level = String(lv);
+  // 填充比例跟着手指走（连续），档位语义取四舍五入
+  wrap.style.setProperty('--pos', (raw / 3 * 100).toFixed(2));
+
   const slider = $('#effort-slider');
-  if (slider && slider.value !== String(lv)) slider.value = String(lv);
+  if (slider && Math.abs(Number(slider.value) - raw) > 0.001) slider.value = String(raw);
+
   $$('#effort-ticks span').forEach(s => s.classList.toggle('on', Number(s.dataset.lv) === lv));
   const cost = $('#effort-cost');
   if (cost) cost.textContent = EFFORT_COST[lv];
-  const chip = $('#think-chip');
-  if (chip) chip.textContent = EFFORT_LABELS[lv];
+  const title = $('#ef-pop-title');
+  if (title) title.textContent = EFFORT_LABELS[lv];
+  const trigLevel = $('#effort-trigger-level');
+  if (trigLevel) trigLevel.textContent = EFFORT_LABELS[lv];
 
   const cv = $('#effort-sparks');
-  // 轻量模式与 prefers-reduced-motion 都不放粒子
+  // 只在面板打开、max 档、且没开轻量/减弱动效时才放粒子
+  const panelOpen = !$('#effort-pop').classList.contains('hidden');
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (lv === 3 && !state.lite && !reduced) startSparks(cv);
+  if (lv === 3 && panelOpen && !state.lite && !reduced) startSparks(cv);
   else stopSparks(cv);
 
   if (persist) {
     api('/api/config', { method: 'POST', body: { think: { level: EFFORT_STORE[lv] } } })
       .catch(e => toast(e.message));
   }
+}
+
+// 模型列表（面板内）
+function renderModelPicker() {
+  const box = $('#ef-models');
+  if (!box) return;
+  const opts = [{ id: '', label: '自动选择' }].concat(state.modelOptions || []);
+  if (!opts.some(o => o.id === state.selectedModel)) state.selectedModel = '';
+  box.innerHTML = opts.map(o =>
+    '<div class="ef-model' + (o.id === state.selectedModel ? ' on' : '') + '" data-id="' + escapeHtml(o.id) + '">' +
+      '<span class="ef-model-name">' + escapeHtml(o.label) + '</span>' +
+      (o.id === state.selectedModel ? '<span class="ef-model-tag">当前</span>' : '') +
+    '</div>'
+  ).join('');
+  const cur = opts.find(o => o.id === state.selectedModel);
+  const trig = $('#effort-trigger-model');
+  if (trig) trig.textContent = (cur && cur.id) ? cur.label : '自动';
+}
+
+// 点击面板外部关闭
+function closeEffortPop() {
+  const pop = $('#effort-pop');
+  const trig = $('#effort-trigger');
+  if (!pop || pop.classList.contains('hidden')) return;
+  pop.classList.add('hidden');
+  if (trig) trig.classList.remove('open');
+  stopSparks($('#effort-sparks'));
+}
+
+function openEffortPop() {
+  const pop = $('#effort-pop');
+  const trig = $('#effort-trigger');
+  if (!pop) return;
+  pop.classList.remove('hidden');
+  if (trig) trig.classList.add('open');
+  applyEffort(Number($('#effort-slider').value), false);
 }
 
 // ---------- 工具审批 ----------
@@ -837,7 +883,7 @@ async function sendMessage() {
     const res = await fetch('/api/chat/stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text, sessionId: state.sessionId, modelId: $('#model-select')?.value || '' }),
+      body: JSON.stringify({ message: text, sessionId: state.sessionId, modelId: state.selectedModel || '' }),
       signal: currentAbort.signal
     });
     if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
@@ -1134,14 +1180,11 @@ async function loadStatus() {
       nb.innerHTML = icon('cpu') + '<b>' + (s.native ? 'C++' : 'JS') + '</b>';
       nb.title = s.native ? '原生加速已启用' : '原生扩展未编译，使用 JS 实现';
     }
-    // 模型选择器（输入框旁）：列出所有已启用的模型
-    const modelSel = $('#model-select');
-    if (modelSel && s.models && s.models.length) {
-      const prevVal = modelSel.value;
+    // 模型列表（推理强度面板里）
+    if (s.models && s.models.length) {
       const enabled = s.models.filter(m => m.enabled !== false);
-      modelSel.innerHTML = '<option value="">自动</option>' +
-        enabled.map(m => '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.name || m.model || m.id) + (m.primary ? '（主模型）' : '') + '</option>').join('');
-      if (prevVal && enabled.some(m => m.id === prevVal)) modelSel.value = prevVal;
+      state.modelOptions = enabled.map(m => ({ id: m.id, label: (m.name || m.model || m.id) + (m.primary ? '（主）' : '') }));
+      renderModelPicker();
     }
     // 局域网
     $('#cfg-host').value = s.lan.host;
@@ -1605,21 +1648,42 @@ async function init() {
     try { await api('/api/config', { method: 'POST', body: { deliberation: { mode: m } } }); }
     catch(e){ toast(e.message); }
   });
-  // 推理强度滑块
+  // 推理强度滑块：拖动时连续跟手，松手吸附到最近档位
   const effortSlider = $('#effort-slider');
   if (effortSlider) {
     effortSlider.addEventListener('input', (e) => applyEffort(Number(e.target.value), false));
-    effortSlider.addEventListener('change', (e) => applyEffort(Number(e.target.value), true));
-    // 方向键微调后同步视觉与配置
-    effortSlider.addEventListener('keyup', () => applyEffort(Number(effortSlider.value), true));
+    effortSlider.addEventListener('change', (e) => {
+      const snapped = Math.round(Number(e.target.value));
+      applyEffort(snapped, true);
+      // 让滑块自己滑到档位上（CSS 有过渡）
+      e.target.value = String(snapped);
+      applyEffort(snapped, false);
+    });
     applyEffort(Number(effortSlider.value), false);
-    // 窗口尺寸变化时粒子画布要重新定尺
-    window.addEventListener('resize', () => {
-      const wrap = $('#effort-wrap');
-      if (wrap && wrap.dataset.level === '3') {
-        stopSparks($('#effort-sparks'));
-        applyEffort(3, false);
-      }
+  }
+
+  // 触发器与面板
+  const effortTrigger = $('#effort-trigger');
+  if (effortTrigger) {
+    effortTrigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const pop = $('#effort-pop');
+      if (pop.classList.contains('hidden')) openEffortPop();
+      else closeEffortPop();
+    });
+  }
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#effort-pop') && !e.target.closest('#effort-trigger')) closeEffortPop();
+  });
+  const efModels = $('#ef-models');
+  if (efModels) {
+    efModels.addEventListener('click', (e) => {
+      const item = e.target.closest('.ef-model');
+      if (!item) return;
+      state.selectedModel = item.dataset.id || '';
+      renderModelPicker();
+      const label = item.querySelector('.ef-model-name');
+      toast('模型：' + (state.selectedModel ? (label ? label.textContent : state.selectedModel) : '自动选择'));
     });
   }
   $('#think-mode').addEventListener('change', async () => {
