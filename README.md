@@ -118,7 +118,13 @@ npm start
 
 ### 桌面壳（可选，Windows）
 
-不打包 Chromium，用系统自带的 WebView2 Runtime，可执行文件约 12 KB：
+**方式一：直接下载安装包**
+
+[![Download](https://img.shields.io/badge/下载-O--Yuan--Setup--3.2.2.exe-22C55E)](https://github.com/ZnFr60/O-yuan-Agent/releases/download/v3.2.2/O-Yuan-Setup-3.2.2.exe)
+
+安装包约 1.35 MB，不打包 Chromium，使用系统自带的 WebView2 Runtime。双击安装，会创建桌面和开始菜单快捷方式，可在「应用和功能」里卸载。
+
+**方式二：从源码构建**
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File desktop\build.ps1
@@ -127,7 +133,7 @@ powershell -ExecutionPolicy Bypass -File desktop\build.ps1
 
 首次构建会下载 WebView2 SDK（约 8.7 MB）。不需要 .NET SDK，用 Windows 自带的 `csc.exe`。
 
-**内存实测约 345 MB**（主进程 40 + WebView2 子进程 305）。和浏览器打开同一页面是一个量级——WebView2 和浏览器共用 Chromium 内核，省的是安装体积和启动开销，不是运行时内存。
+**内存实测约 314 MB**（主进程 40 + WebView2 276）。和浏览器打开同一页面是一个量级——WebView2 和浏览器共用 Chromium 内核，省的是安装体积和启动开销，不是运行时内存。有轻量模式（`?lite=1`）会关掉模糊、动画和外部字体，但实测只省约 30 MB。
 
 ### C++ 原生扩展（可选）
 
