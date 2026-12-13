@@ -639,28 +639,47 @@ function effortToSlot(level) {
 let sparkRaf = null;
 let sparkParts = [];
 
-// max 档的算力涌动：滑块处持续喷出绿色马赛克方块，高速向左流动
+// max 档的算力涌动：从滑块那个点呈扇形向左上方喷出马赛克方块
 function startSparks(cv) {
   if (!cv || sparkRaf) return;
   const ctx = cv.getContext('2d');
   const dpr = window.devicePixelRatio || 1;
   const w = cv.clientWidth || 260;
-  const h = cv.clientHeight || 74;
+  const h = cv.clientHeight || 94;
   cv.width = Math.floor(w * dpr);
   cv.height = Math.floor(h * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  // 预填充：第一帧就铺满整条轨道，而不是从右端一点点长出来
-  const seed = (x) => sparkParts.push({
-    x: x,
-    y: h - 12 - Math.random() * (h - 22),
-    vx: -3.4 - Math.random() * 6.5,
-    vy: (Math.random() - 0.5) * 0.5,
-    life: 0.35 + Math.random() * 0.65,
-    size: 2 + Math.random() * 4.5,
-    bright: 0.55 + Math.random() * 0.45
-  });
-  for (let k = 0; k < 110; k++) seed(Math.random() * w);
+  // 喷射源：滑块所在位置（右端）、贴着轨道那一行
+  const originX = w * 0.97;
+  const originY = h - 6;
+
+  const spawn = () => {
+    // 角度 180°~198°：几乎纯水平向左，只有很小的上扬，否则会顶到画布上沿
+    const angle = (180 + Math.random() * 18) * Math.PI / 180;
+    const speed = 2.6 + Math.random() * 6.4;
+    return {
+      x: originX - Math.random() * 4,
+      y: originY - Math.random() * 3,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 1,
+      size: 2 + Math.random() * 5,
+      bright: 0.6 + Math.random() * 0.4
+    };
+  };
+
+  // 预填充：模拟「已经喷了一会儿」的状态，粒子沿喷射路径铺开，
+  // 近端密、远端稀。y 必须夹在画布内，否则大部分会被裁在顶部。
+  for (let k = 0; k < 150; k++) {
+    const p = spawn();
+    const t = Math.pow(Math.random(), 1.4);   // 0 近 → 1 远，偏向近端
+    const travel = t * 70;
+    p.x = Math.max(-6, originX + p.vx * travel);
+    p.y = Math.max(6, Math.min(originY, originY + p.vy * travel - t * t * 14));
+    p.life = Math.max(0.08, 1 - t * 0.85);
+    sparkParts.push(p);
+  }
 
   const loop = () => {
     // 设置面板关掉后 canvas 不可见，必须停下来，否则 rAF 会在后台一直烧 CPU
@@ -671,39 +690,27 @@ function startSparks(cv) {
     }
     ctx.clearRect(0, 0, w, h);
 
-    // 滑块在右端（max），持续从那里喷出，向左跑
-    const originX = w * 0.965;
-    if (sparkParts.length < 220) {
-      const burst = 4 + Math.floor(Math.random() * 4);
-      for (let k = 0; k < burst; k++) {
-        sparkParts.push({
-          x: originX - Math.random() * w * 0.05,
-          // 靠下的粒子贴着轨道，靠上的飘起来
-          y: h - 12 - Math.random() * (h - 22),
-          vx: -3.8 - Math.random() * 7.5,
-          vy: (Math.random() - 0.5) * 0.55,
-          life: 1,
-          size: 2.5 + Math.random() * 5.5,
-          bright: 0.6 + Math.random() * 0.4
-        });
-      }
+    if (sparkParts.length < 260) {
+      const burst = 5 + Math.floor(Math.random() * 4);
+      for (let k = 0; k < burst; k++) sparkParts.push(spawn(false));
     }
 
     for (let i = sparkParts.length - 1; i >= 0; i--) {
       const p = sparkParts[i];
       p.x += p.vx;
       p.y += p.vy;
-      p.life -= 0.013;
-      if (p.life <= 0 || p.x < -8) { sparkParts.splice(i, 1); continue; }
-      // 越靠左越暗，制造能量被消耗的感觉；同时随寿命衰减
-      const edge = Math.min(1, p.x / w);
-      const a = Math.min(1, p.life * (0.35 + 0.75 * edge) * p.bright * 1.25);
-      // 三段色：贴轨道的近白、中层的亮绿、上层的深绿
-      const depth = (h - p.y) / h;
-      let color;
-      if (depth < 0.35) color = 'rgba(200, 255, 220, ' + a.toFixed(3) + ')';
-      else if (depth < 0.72) color = 'rgba(74, 222, 128, ' + a.toFixed(3) + ')';
-      else color = 'rgba(34, 197, 94, ' + (a * 0.9).toFixed(3) + ')';
+      p.vx *= 0.985;          // 空气阻力，越飞越慢
+      p.vy += 0.035;          // 轻微下坠，形成弧线
+      p.life -= 0.011;
+      if (p.life <= 0 || p.x < -10 || p.y > h + 10) { sparkParts.splice(i, 1); continue; }
+      // 越靠近源点越亮（白），越远越暗越绿，形成喷射衰减
+      const dist = Math.hypot(originX - p.x, originY - p.y) / w;
+      const a = Math.min(1, p.life * p.bright * (1.15 - dist * 1.1));
+      const color = dist < 0.18
+        ? 'rgba(235, 255, 242, ' + a.toFixed(3) + ')'      // 源点附近白热
+        : dist < 0.45
+          ? 'rgba(134, 239, 172, ' + a.toFixed(3) + ')'    // 中段亮绿
+          : 'rgba(34, 197, 94, ' + (a * 0.85).toFixed(3) + ')'; // 远端深绿
       ctx.fillStyle = color;
       ctx.fillRect(p.x, p.y, p.size, p.size);
     }
