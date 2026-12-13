@@ -639,16 +639,28 @@ function effortToSlot(level) {
 let sparkRaf = null;
 let sparkParts = [];
 
-// max 档的算力涌动：绿色马赛克粒子从滑块位置向左高速流动
+// max 档的算力涌动：滑块处持续喷出绿色马赛克方块，高速向左流动
 function startSparks(cv) {
   if (!cv || sparkRaf) return;
   const ctx = cv.getContext('2d');
   const dpr = window.devicePixelRatio || 1;
   const w = cv.clientWidth || 260;
-  const h = cv.clientHeight || 10;
+  const h = cv.clientHeight || 74;
   cv.width = Math.floor(w * dpr);
   cv.height = Math.floor(h * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // 预填充：第一帧就铺满整条轨道，而不是从右端一点点长出来
+  const seed = (x) => sparkParts.push({
+    x: x,
+    y: h - 12 - Math.random() * (h - 22),
+    vx: -3.4 - Math.random() * 6.5,
+    vy: (Math.random() - 0.5) * 0.5,
+    life: 0.35 + Math.random() * 0.65,
+    size: 2 + Math.random() * 4.5,
+    bright: 0.55 + Math.random() * 0.45
+  });
+  for (let k = 0; k < 110; k++) seed(Math.random() * w);
 
   const loop = () => {
     // 设置面板关掉后 canvas 不可见，必须停下来，否则 rAF 会在后台一直烧 CPU
@@ -658,31 +670,41 @@ function startSparks(cv) {
       return;
     }
     ctx.clearRect(0, 0, w, h);
-    // 从右端（max 一侧）持续喷出，向左跑
-    if (sparkParts.length < 90) {
-      const burst = 2 + Math.floor(Math.random() * 2);
+
+    // 滑块在右端（max），持续从那里喷出，向左跑
+    const originX = w * 0.965;
+    if (sparkParts.length < 220) {
+      const burst = 4 + Math.floor(Math.random() * 4);
       for (let k = 0; k < burst; k++) {
         sparkParts.push({
-          x: w * (0.86 + Math.random() * 0.14),
-          y: Math.random() * h,
-          vx: -2.6 - Math.random() * 4.2,
-          vy: (Math.random() - 0.5) * 0.3,
+          x: originX - Math.random() * w * 0.05,
+          // 靠下的粒子贴着轨道，靠上的飘起来
+          y: h - 12 - Math.random() * (h - 22),
+          vx: -3.8 - Math.random() * 7.5,
+          vy: (Math.random() - 0.5) * 0.55,
           life: 1,
-          size: 2 + Math.random() * 3,
-          bright: 0.7 + Math.random() * 0.3
+          size: 2.5 + Math.random() * 5.5,
+          bright: 0.6 + Math.random() * 0.4
         });
       }
     }
+
     for (let i = sparkParts.length - 1; i >= 0; i--) {
       const p = sparkParts[i];
       p.x += p.vx;
       p.y += p.vy;
-      p.life -= 0.02;
-      if (p.life <= 0 || p.x < -6) { sparkParts.splice(i, 1); continue; }
-      // 越靠左越暗，制造「能量从左端被消耗」的感觉
-      const fade = p.life * (0.4 + 0.6 * Math.min(1, p.x / w));
-      // 近白偏绿：绿色轨道上也能看清，像高速流动的数据块
-      ctx.fillStyle = 'rgba(234, 255, 242, ' + (fade * p.bright).toFixed(3) + ')';
+      p.life -= 0.013;
+      if (p.life <= 0 || p.x < -8) { sparkParts.splice(i, 1); continue; }
+      // 越靠左越暗，制造能量被消耗的感觉；同时随寿命衰减
+      const edge = Math.min(1, p.x / w);
+      const a = Math.min(1, p.life * (0.35 + 0.75 * edge) * p.bright * 1.25);
+      // 三段色：贴轨道的近白、中层的亮绿、上层的深绿
+      const depth = (h - p.y) / h;
+      let color;
+      if (depth < 0.35) color = 'rgba(200, 255, 220, ' + a.toFixed(3) + ')';
+      else if (depth < 0.72) color = 'rgba(74, 222, 128, ' + a.toFixed(3) + ')';
+      else color = 'rgba(34, 197, 94, ' + (a * 0.9).toFixed(3) + ')';
+      ctx.fillStyle = color;
       ctx.fillRect(p.x, p.y, p.size, p.size);
     }
     sparkRaf = requestAnimationFrame(loop);

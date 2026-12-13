@@ -955,14 +955,16 @@ p code, li code, td code { white-space: nowrap; }
   position: absolute;
   left: 0;
   right: 0;
-  top: 0;
-  height: 10px;
+  /* 向轨道上方铺开一层，粒子才有地方流动 */
+  top: -56px;
+  height: 74px;
   width: 100%;
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.3s ease;
-  border-radius: 5px;
-  overflow: hidden;
+  /* 顶部渐隐，避免粒子盖住上方的标题 */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.35) 18%, #000 55%, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.35) 18%, #000 55%, #000 100%);
 }
 .effort-wrap[data-level="3"] .effort-sparks { opacity: 1; }
 
