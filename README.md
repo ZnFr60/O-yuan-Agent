@@ -13,7 +13,7 @@
 
 | | **网页版**（npm） | **桌面版**（安装包） |
 |---|---|---|
-| **安装** | `npm install -g o-yuan` | [下载 O-Yuan-Setup-3.2.4.exe](https://github.com/ZnFr60/O-yuan-Agent/releases/download/v3.2.4/O-Yuan-Setup-3.2.4.exe) |
+| **安装** | `npm install -g o-yuan` | [下载 O-Yuan-Setup-3.2.5.exe](https://github.com/ZnFr60/O-yuan-Agent/releases/download/v3.2.5/O-Yuan-Setup-3.2.5.exe) |
 | **启动** | 终端跑 `oyuan start`，浏览器打开 `127.0.0.1:3088` | 双击桌面图标，独立窗口 |
 | **平台** | Windows / macOS / Linux | 仅 Windows 10/11 |
 | **适合** | 习惯命令行、远程服务器、想用自己常用的浏览器 | 想要桌面图标，不想每次手动起服务 |
@@ -125,7 +125,7 @@ O-yuan is an agent runtime that runs on your own machine. It wires model + tools
 
 ### 方式一：Windows 安装包（最简单）
 
-[![Download](https://img.shields.io/badge/下载-O--Yuan--Setup--3.2.4.exe-22C55E?style=for-the-badge)](https://github.com/ZnFr60/O-yuan-Agent/releases/download/v3.2.4/O-Yuan-Setup-3.2.4.exe)
+[![Download](https://img.shields.io/badge/下载-O--Yuan--Setup--3.2.5.exe-22C55E?style=for-the-badge)](https://github.com/ZnFr60/O-yuan-Agent/releases/download/v3.2.5/O-Yuan-Setup-3.2.5.exe)
 
 装包 **1.35 MB**，不打包 Chromium，用系统自带的 WebView2 Runtime。双击安装 → 桌面快捷方式 → 完成。
 用户级安装（`%LOCALAPPDATA%\Programs\O-yuan`），不需要管理员权限，可在「应用和功能」里卸载。
@@ -137,7 +137,7 @@ O-yuan is an agent runtime that runs on your own machine. It wires model + tools
 ### 方式二：npm 全局安装
 
 ```bash
-npm install -g o-yuan@3.2.4
+npm install -g o-yuan@3.2.5
 oyuan start              # 默认 127.0.0.1:3088
 oyuan start --port 8080
 oyuan status
