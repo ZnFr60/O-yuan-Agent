@@ -98,6 +98,12 @@ O-yuan is an agent runtime that runs on your own machine. It wires model + tools
 - 会话导出：Markdown（给人看）/ JSON（含完整事件记录）
 - 会话搜索：左侧栏按标题过滤，纯本地缓存过滤，不重复请求
 - 快捷键：`Ctrl/Cmd + K` 命令面板、`Ctrl/Cmd + N` 新会话、`Ctrl/Cmd + ,` 设置
+- **模型与推理强度**放在输入框右下角，点一下向上弹面板，不用翻设置
+- **推理强度滑块**：四档（不思考 / low / high / max），连续拖动、松手吸附到档位；
+  max 档整条轨道变绿并喷出马赛克粒子（`prefers-reduced-motion` 下自动关闭）
+- **滑块按模型能力显示**：只有模型支持推理参数时才出现，否则显示提示。
+  判断依据是模型配置里的 `supports_reasoning` 字段，没写就按模型名推断
+  （识别 `o1`/`o3`/`o4`/`deepseek-r1`/`reasoner`/`thinking`/`qwq` 等族）
 
 ---
 

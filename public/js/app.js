@@ -748,6 +748,8 @@ function applyEffort(slot, persist) {
   if (trigLevel) trigLevel.textContent = EFFORT_LABELS[lv];
 
   const cv = $('#effort-sparks');
+  // 先按模型能力决定显不显示；不支持就什么都不跑
+  if (!syncEffortAvailability()) return;
   // 注意：这里不受 state.lite 限制。lite 模式是为了省掉背景马赛克那种
   // 常驻重绘的开销，而粒子只在面板打开且 max 档时才跑，开销很小。
   const panelOpen = !$('#effort-pop').classList.contains('hidden');
@@ -759,6 +761,38 @@ function applyEffort(slot, persist) {
     api('/api/config', { method: 'POST', body: { think: { level: EFFORT_STORE[lv] } } })
       .catch(e => toast(e.message));
   }
+}
+
+// 当前模型是否支持推理等级：选中的模型，或「自动」时的主模型
+function currentModelSupportsReasoning() {
+  const opts = state.modelOptions || [];
+  const cur = opts.find(o => o.id === state.selectedModel);
+  if (cur) return !!cur.supportsReasoning;
+  const primary = opts.find(o => o.primary);
+  return primary ? !!primary.supportsReasoning : false;
+}
+
+// 按当前模型能力切换滑块 / 提示的可见性
+function syncEffortAvailability() {
+  const supported = currentModelSupportsReasoning();
+  const pop = $('#effort-pop');
+  const wrap = $('#effort-wrap');
+  const tip = $('#effort-unsupported');
+  const head = document.querySelector('.ef-pop-head');
+  const costRow = document.querySelector('.ef-cost-row');
+  const dot = document.querySelector('#effort-trigger .ef-dot');
+  const lvSpan = $('#effort-trigger-level');
+  if (wrap) wrap.classList.toggle('hidden', !supported);
+  if (head) head.classList.toggle('hidden', !supported);
+  if (costRow) costRow.classList.toggle('hidden', !supported);
+  if (tip) tip.classList.toggle('hidden', supported);
+  // 不支持时收掉面板顶部给粒子留的空档
+  if (pop) pop.classList.toggle('no-effort', !supported);
+  // 触发器也不再显示档位名
+  if (dot) dot.classList.toggle('hidden', !supported);
+  if (lvSpan) lvSpan.classList.toggle('hidden', !supported);
+  if (!supported) stopSparks($('#effort-sparks'));
+  return supported;
 }
 
 // 模型列表（面板内）
@@ -776,6 +810,8 @@ function renderModelPicker() {
   const cur = opts.find(o => o.id === state.selectedModel);
   const trig = $('#effort-trigger-model');
   if (trig) trig.textContent = (cur && cur.id) ? cur.label : '自动';
+  // 模型换了，推理等级可能要跟着隐藏 / 显示
+  syncEffortAvailability();
 }
 
 // 点击面板外部关闭
@@ -1219,7 +1255,12 @@ async function loadStatus() {
     // 模型列表（推理强度面板里）
     if (s.models && s.models.length) {
       const enabled = s.models.filter(m => m.enabled !== false);
-      state.modelOptions = enabled.map(m => ({ id: m.id, label: (m.name || m.model || m.id) + (m.primary ? '（主）' : '') }));
+      state.modelOptions = enabled.map(m => ({
+        id: m.id,
+        label: (m.name || m.model || m.id) + (m.primary ? '（主）' : ''),
+        primary: !!m.primary,
+        supportsReasoning: !!m.supportsReasoning
+      }));
       renderModelPicker();
     }
     // 局域网

@@ -33,6 +33,7 @@ const { mcpHandler, healthInfo: mcpHealthInfo } = require('../mcp/mcp-handler');
 const guiAgent = require('./services/gui-agent');
 const planMode = require('./core/plan-mode');
 const webhook = require('./core/webhook');
+const { supportsReasoning } = require('./core/reasoning');
 const credentials = require('./core/credentials');
 const hooks = require('./core/hooks');
 const auth = require('./core/auth');
@@ -292,7 +293,7 @@ async function handleApi(req, res, parsed) {
       risk: risk.snapshot(),
       tasks: taskQueue.status(),
       blacklist: scheduler.blacklistStatus(),
-      models: (config.get(['models'])||[]).map(m=>({ id:m.id, name:m.name, model:m.model, baseUrl:m.baseUrl, apiKey:m.apiKey || '', enabled:m.enabled, weight:m.weight, think_control_mode:m.think_control_mode, vision:m.vision, primary:m.primary, timeoutMs:m.timeoutMs, maxTokens:m.maxTokens })),
+      models: (config.get(['models'])||[]).map(m=>({ id:m.id, name:m.name, model:m.model, baseUrl:m.baseUrl, apiKey:m.apiKey || '', enabled:m.enabled, weight:m.weight, think_control_mode:m.think_control_mode, vision:m.vision, primary:m.primary, timeoutMs:m.timeoutMs, maxTokens:m.maxTokens, supportsReasoning:supportsReasoning(m) })),
       think: config.get(['think']),
       deliberationMode: config.get(['deliberation','mode']),
       canDeliberate: scheduler.canDeliberate(),

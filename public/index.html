@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
-  <link rel="stylesheet" href="/css/style.css?v=11">
+  <link rel="stylesheet" href="/css/style.css?v=12">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/atom-one-dark.min.css" id="hljs-theme">
 </head>
 <body data-sidebar="left">
@@ -161,6 +161,7 @@
               <span>预估成本</span>
               <span class="effort-cost" id="effort-cost">1.4x</span>
             </div>
+            <p class="perm-note hidden" id="effort-unsupported">当前模型不支持推理等级调节。切换到支持推理的模型（如 deepseek-reasoner、o1/o3 系列）后可用。</p>
             <div class="ef-models" id="ef-models"></div>
           </div>
         </div>
@@ -460,6 +461,6 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js" crossorigin="anonymous"></script>
-  <script src="/js/app.js?v=11"></script>
+  <script src="/js/app.js?v=12"></script>
 </body>
 </html>

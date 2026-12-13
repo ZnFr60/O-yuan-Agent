@@ -1105,6 +1105,9 @@ textarea::placeholder, input::placeholder { color: var(--text-faint); }
   from { opacity: 0; transform: translateY(6px) scale(0.985); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+/* 当前模型不支持推理等级时，收掉给粒子留的顶部空白 */
+.effort-pop.no-effort { padding-top: 14px; }
+
 .ef-pop-head {
   display: flex;
   align-items: center;
