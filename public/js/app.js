@@ -649,6 +649,12 @@ function startSparks(cv) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const loop = () => {
+    // 设置面板关掉后 canvas 不可见，必须停下来，否则 rAF 会在后台一直烧 CPU
+    if (!cv.isConnected || cv.offsetParent === null) {
+      sparkRaf = null;
+      sparkParts = [];
+      return;
+    }
     ctx.clearRect(0, 0, w, h);
     if (sparkParts.length < 42) {
       sparkParts.push({
