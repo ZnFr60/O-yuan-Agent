@@ -9,7 +9,7 @@ Unicode true
 !include "FileFunc.nsh"
 
 !define APP_NAME "O-yuan 启原"
-!define APP_VERSION "3.2.2"
+!define APP_VERSION "3.2.3"
 !define APP_EXE "oyuan-desktop.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\O-yuan"
 

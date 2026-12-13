@@ -5,6 +5,28 @@
 [![license](https://img.shields.io/github/license/ZnFr60/O-yuan-Agent?color=blue)](LICENSE)
 [![tests](https://img.shields.io/badge/tests-152%20passed-22C55E)](#测试--tests)
 
+---
+
+## 先选版本 / Pick a build
+
+这个项目有两个版本，装一个就行：
+
+| | **网页版**（npm） | **桌面版**（安装包） |
+|---|---|---|
+| **安装** | `npm install -g o-yuan` | [下载 O-Yuan-Setup-3.2.3.exe](https://github.com/ZnFr60/O-yuan-Agent/releases/download/v3.2.3/O-Yuan-Setup-3.2.3.exe) |
+| **启动** | 终端跑 `oyuan start`，浏览器打开 `127.0.0.1:3088` | 双击桌面图标，独立窗口 |
+| **平台** | Windows / macOS / Linux | 仅 Windows 10/11 |
+| **适合** | 习惯命令行、远程服务器、想用自己常用的浏览器 | 想要桌面图标，不想每次手动起服务 |
+
+> ### npm 包只提供网页版
+>
+> **想用桌面版，请到 [Releases](https://github.com/ZnFr60/O-yuan-Agent/releases) 下载安装包。**
+> 桌面版不在 npm 上——它是 Windows 原生壳（WinForms + WebView2），装完有桌面和开始菜单图标。
+>
+> **The desktop build is NOT on npm.** Download the installer from GitHub Releases.
+
+---
+
 > 一个可自托管的 Agent 运行时：原生工具调用、Web 界面、单进程零框架。
 >
 > A self-hosted agent runtime: native tool calling, a web UI, and a zero-framework single process.
@@ -97,7 +119,7 @@ O-yuan is an agent runtime that runs on your own machine. It wires model + tools
 
 ### 方式一：Windows 安装包（最简单）
 
-[![Download](https://img.shields.io/badge/下载-O--Yuan--Setup--3.2.2.exe-22C55E?style=for-the-badge)](https://github.com/ZnFr60/O-yuan-Agent/releases/download/v3.2.2/O-Yuan-Setup-3.2.2.exe)
+[![Download](https://img.shields.io/badge/下载-O--Yuan--Setup--3.2.3.exe-22C55E?style=for-the-badge)](https://github.com/ZnFr60/O-yuan-Agent/releases/download/v3.2.3/O-Yuan-Setup-3.2.3.exe)
 
 装包 **1.35 MB**，不打包 Chromium，用系统自带的 WebView2 Runtime。双击安装 → 桌面快捷方式 → 完成。
 用户级安装（`%LOCALAPPDATA%\Programs\O-yuan`），不需要管理员权限，可在「应用和功能」里卸载。
@@ -109,7 +131,7 @@ O-yuan is an agent runtime that runs on your own machine. It wires model + tools
 ### 方式二：npm 全局安装
 
 ```bash
-npm install -g o-yuan@3.2.2
+npm install -g o-yuan@3.2.3
 oyuan start              # 默认 127.0.0.1:3088
 oyuan start --port 8080
 oyuan status
