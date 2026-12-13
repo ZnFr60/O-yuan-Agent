@@ -880,8 +880,8 @@ p code, li code, td code { white-space: nowrap; }
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 6px;
-  border-radius: 3px;
+  height: 10px;
+  border-radius: 5px;
   /* 已填充部分用档位渐变色，未填充部分留灰底 */
   background:
     var(--effort-track) 0 / calc(var(--pos, 66.7) * 1%) 100% no-repeat,
@@ -890,46 +890,47 @@ p code, li code, td code { white-space: nowrap; }
   cursor: pointer;
   transition: background-position 0.05s linear;
 }
+/* 白色小方块把手（不是圆点） */
 #effort-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--effort-thumb);
-  box-shadow: var(--effort-glow);
-  transition: background 0.25s ease, box-shadow 0.25s ease, transform 0.12s ease;
+  width: 7px;
+  height: 20px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.25);
+  transition: box-shadow 0.25s ease, transform 0.12s ease;
 }
-#effort-slider:active::-webkit-slider-thumb { transform: scale(1.18); }
+#effort-slider:active::-webkit-slider-thumb { transform: scaleY(1.1); }
 
-/* 四档配色：灰 → 青 → 黄 → 蓝紫 */
+/* 四档配色：灰 → 浅绿 → 绿 → 满绿（跟随项目主色，不用紫） */
 .effort-wrap[data-level="0"] {
-  --effort-track: linear-gradient(90deg, #334155, #3f4d63);
+  --effort-track: linear-gradient(90deg, #334155, #475569);
   --effort-thumb: #64748b;
   --effort-glow: 0 0 0 3px rgba(100, 116, 139, 0.18);
-  --effort-tick: #64748b;
+  --effort-tick: #94a3b8;
 }
 .effort-wrap[data-level="1"] {
-  --effort-track: linear-gradient(90deg, #164e63, #22d3ee);
-  --effort-thumb: #22d3ee;
-  --effort-glow: 0 0 0 3px rgba(34, 211, 238, 0.2), 0 0 10px rgba(34, 211, 238, 0.35);
-  --effort-tick: #22d3ee;
+  --effort-track: linear-gradient(90deg, #14532d, #22c55e);
+  --effort-thumb: #22c55e;
+  --effort-glow: 0 0 8px rgba(34, 197, 94, 0.45);
+  --effort-tick: #4ade80;
 }
 .effort-wrap[data-level="2"] {
-  --effort-track: linear-gradient(90deg, #166534, #eab308);
-  --effort-thumb: #eab308;
-  --effort-glow: 0 0 0 3px rgba(234, 179, 8, 0.2), 0 0 12px rgba(234, 179, 8, 0.4);
-  --effort-tick: #eab308;
+  --effort-track: linear-gradient(90deg, #15803d, #4ade80);
+  --effort-thumb: #4ade80;
+  --effort-glow: 0 0 10px rgba(74, 222, 128, 0.5);
+  --effort-tick: #86efac;
 }
 .effort-wrap[data-level="3"] {
-  --effort-track: linear-gradient(90deg, #1e3a8a, #7c3aed 45%, #c026d3 75%, #f0abfc);
-  --effort-thumb: #e9d5ff;
-  --effort-glow: 0 0 0 3px rgba(168, 85, 247, 0.32), 0 0 18px rgba(168, 85, 247, 0.75),
-                 0 0 34px rgba(192, 38, 211, 0.45);
-  --effort-tick: #d8b4fe;
+  --effort-track: linear-gradient(90deg, #15803d, #22c55e 40%, #4ade80 72%, #bbf7d0);
+  --effort-thumb: #eafff2;
+  --effort-glow: 0 0 10px rgba(34, 197, 94, 0.8), 0 0 22px rgba(74, 222, 128, 0.55);
+  --effort-tick: #86efac;
 }
-/* 拉满时轨道外发光 */
+/* 拉满时整条轨道都变成绿色渐变，不再只填到游标 */
 .effort-wrap[data-level="3"] #effort-slider {
-  box-shadow: 0 0 12px rgba(124, 58, 237, 0.55), 0 0 26px rgba(192, 38, 211, 0.3);
+  background: linear-gradient(90deg, #15803d, #22c55e 38%, #4ade80 68%, #86efac 100%);
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.55), 0 0 26px rgba(74, 222, 128, 0.3);
 }
 
 .effort-ticks {
@@ -952,14 +953,16 @@ p code, li code, td code { white-space: nowrap; }
 
 .effort-sparks {
   position: absolute;
-  left: -6px;
-  right: -6px;
-  top: -22px;
-  height: 32px;
-  width: calc(100% + 12px);
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 10px;
+  width: 100%;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.35s ease;
+  transition: opacity 0.3s ease;
+  border-radius: 5px;
+  overflow: hidden;
 }
 .effort-wrap[data-level="3"] .effort-sparks { opacity: 1; }
 

@@ -639,13 +639,13 @@ function effortToSlot(level) {
 let sparkRaf = null;
 let sparkParts = [];
 
-// max 档的马赛克粒子：方块、蓝紫、向上飘散，退档立即停
+// max 档的算力涌动：绿色马赛克粒子从滑块位置向左高速流动
 function startSparks(cv) {
   if (!cv || sparkRaf) return;
   const ctx = cv.getContext('2d');
   const dpr = window.devicePixelRatio || 1;
-  const w = cv.clientWidth || 200;
-  const h = cv.clientHeight || 32;
+  const w = cv.clientWidth || 260;
+  const h = cv.clientHeight || 10;
   cv.width = Math.floor(w * dpr);
   cv.height = Math.floor(h * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -658,25 +658,31 @@ function startSparks(cv) {
       return;
     }
     ctx.clearRect(0, 0, w, h);
-    if (sparkParts.length < 42) {
-      sparkParts.push({
-        x: w * (0.80 + Math.random() * 0.16),
-        y: h - Math.random() * 8,
-        vx: -0.25 - Math.random() * 0.9,
-        vy: -0.35 - Math.random() * 1.0,
-        life: 1,
-        size: 2 + Math.random() * 2.6,
-        hue: 258 + Math.random() * 62
-      });
+    // 从右端（max 一侧）持续喷出，向左跑
+    if (sparkParts.length < 90) {
+      const burst = 2 + Math.floor(Math.random() * 2);
+      for (let k = 0; k < burst; k++) {
+        sparkParts.push({
+          x: w * (0.86 + Math.random() * 0.14),
+          y: Math.random() * h,
+          vx: -2.6 - Math.random() * 4.2,
+          vy: (Math.random() - 0.5) * 0.3,
+          life: 1,
+          size: 2 + Math.random() * 3,
+          bright: 0.7 + Math.random() * 0.3
+        });
+      }
     }
     for (let i = sparkParts.length - 1; i >= 0; i--) {
       const p = sparkParts[i];
       p.x += p.vx;
       p.y += p.vy;
-      p.vy -= 0.006;
-      p.life -= 0.017;
-      if (p.life <= 0) { sparkParts.splice(i, 1); continue; }
-      ctx.fillStyle = 'hsla(' + Math.round(p.hue) + ',92%,72%,' + (p.life * 0.85).toFixed(3) + ')';
+      p.life -= 0.02;
+      if (p.life <= 0 || p.x < -6) { sparkParts.splice(i, 1); continue; }
+      // 越靠左越暗，制造「能量从左端被消耗」的感觉
+      const fade = p.life * (0.4 + 0.6 * Math.min(1, p.x / w));
+      // 近白偏绿：绿色轨道上也能看清，像高速流动的数据块
+      ctx.fillStyle = 'rgba(234, 255, 242, ' + (fade * p.bright).toFixed(3) + ')';
       ctx.fillRect(p.x, p.y, p.size, p.size);
     }
     sparkRaf = requestAnimationFrame(loop);
