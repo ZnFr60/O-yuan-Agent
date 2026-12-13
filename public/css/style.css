@@ -1614,6 +1614,24 @@ input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px;
   }
 }
 
+/* ---------- 轻量模式 ----------
+   桌面壳默认走这个模式。砍掉的东西都是 Chromium 渲染进程的内存大户：
+   backdrop-filter（合成层）、持续动画、模糊与大面积阴影。 */
+html[data-lite="true"] * {
+  animation: none !important;
+  transition: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-lite="true"] .topbar { background: var(--bg); }
+html[data-lite="true"] .modal-overlay { background: rgba(2, 6, 16, 0.9); }
+html[data-lite="true"] .composer,
+html[data-lite="true"] .modal,
+html[data-lite="true"] .palette,
+html[data-lite="true"] .toast { box-shadow: none; }
+html[data-lite="true"] .chat-area { background: var(--bg); }
+html[data-lite="true"] .msg { animation: none; }
+
 /* ---------- 响应式 ---------- */
 .mobile-only { display: none; }
 

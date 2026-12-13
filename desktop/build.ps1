@@ -43,6 +43,10 @@ $cscArgs = @(
   "/reference:$winFormsDll",
   (Join-Path $here 'OyuanDesktop.cs')
 )
+$icon = Join-Path $here 'oyuan.ico'
+if (Test-Path $icon) { $cscArgs = @('/win32icon:' + $icon) + $cscArgs }
+$manifest = Join-Path $here 'app.manifest'
+if (Test-Path $manifest) { $cscArgs = @('/win32manifest:' + $manifest) + $cscArgs }
 & $csc $cscArgs
 if ($LASTEXITCODE -ne 0) { throw 'Compilation failed' }
 

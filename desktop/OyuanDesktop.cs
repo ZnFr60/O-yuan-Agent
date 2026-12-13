@@ -20,10 +20,15 @@ namespace OyuanDesktop
         [STAThread]
         static void Main(string[] args)
         {
+            // 高 DPI 下不缩放位图，交给系统按 PerMonitorV2 处理（manifest 里已声明）
+            try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { } // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new MainForm(args));
         }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetProcessDpiAwarenessContext(IntPtr dpiContext);
     }
 
     public class MainForm : Form
@@ -49,11 +54,16 @@ namespace OyuanDesktop
 
             _root = ResolveRoot();
             Text = "O-yuan · 启原";
-            Width = 1280;
-            Height = 860;
-            MinimumSize = new Size(860, 580);
+            // DPI 感知之后 Form.Width 用物理像素，而 Screen.WorkingArea 返回逻辑像素，
+            // 225% 缩放下两者差 2.25 倍，算来算去容易错。直接最大化：任何缩放比下
+            // 尺寸都正确，用户也能自己还原/拖拽。
+            AutoScaleMode = AutoScaleMode.None;
+            WindowState = FormWindowState.Maximized;
+            MinimumSize = new Size(720, 520);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(11, 16, 32);
+            // 用嵌入到 exe 的图标（build.ps1 通过 /win32icon 打进去）
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             _splash = new Label();
             _splash.Text = "正在启动 O-yuan…";
@@ -69,7 +79,7 @@ namespace OyuanDesktop
             _web.Visible = false;
             Controls.Add(_web);
 
-            Shown += async (s, e) => await BootAsync();
+            Shown += async (s, e) => { try { WindowState = FormWindowState.Maximized; } catch { } await BootAsync(); };
             FormClosing += OnClosing;
         }
 
@@ -151,7 +161,8 @@ namespace OyuanDesktop
                 // 但能少起几个渲染进程。
                 var options = new CoreWebView2EnvironmentOptions(
                     "--disable-gpu --disable-gpu-compositing --disable-software-rasterizer " +
-                    "--disable-background-timer-throttling=false --disable-features=Translate,BackForwardCache,msEdgeTrackingPrevention");
+                    "--in-process-gpu --disable-background-timer-throttling=false " +
+                    "--disable-features=Translate,BackForwardCache,msEdgeTrackingPrevention");
                 CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, userData, options);
                 await _web.EnsureCoreWebView2Async(env);
 
@@ -169,7 +180,7 @@ namespace OyuanDesktop
 
                 _splash.Visible = false;
                 _web.Visible = true;
-                _web.CoreWebView2.Navigate("http://127.0.0.1:" + _port + "/");
+                _web.CoreWebView2.Navigate("http://127.0.0.1:" + _port + "/?lite=1");
             }
             catch (Exception ex)
             {

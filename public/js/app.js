@@ -15,8 +15,24 @@ const state = {
   roleEnabled: true,
   sidebarPos: localStorage.getItem('conclave_sidebar') || 'left',
   sessionId: localStorage.getItem('conclave_session') || ('s-' + Date.now().toString(36)),
-  bg: { enabled: false, url: '', opacity: 30, blur: 0 }
+  bg: { enabled: false, url: '', opacity: 30, blur: 0 },
+  running: false,
+  lite: false
 };
+
+// 轻量模式：?lite=1 或 localStorage 里的开关。
+// 桌面壳默认用它——目的是砍掉合成层（backdrop-filter）、动画与外部字体，
+// 这些是 Chromium 渲染进程内存的大头。
+state.lite = new URLSearchParams(location.search).get('lite') === '1'
+  || localStorage.getItem('conclave_lite') === '1';
+if (state.lite) {
+  document.documentElement.setAttribute('data-lite', 'true');
+  // 不加载 Google Fonts，直接走 CSS 里的系统字体栈
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('link[href*="fonts.googleapis.com"], link[href*="fonts.gstatic.com"]')
+      .forEach(l => l.remove());
+  });
+}
 
 // ---------- 工具 ----------
 function toast(msg, ms = 2500) {
@@ -323,7 +339,9 @@ function renderEmptyState() {
   box.appendChild(el);
 
   const cv = el.querySelector('#empty-mosaic');
-  if (cv) startMosaic(cv, '/assets/mark-light-512.png');
+  // 轻量模式不画马赛克：canvas 常驻重绘会持续占渲染进程内存
+  if (cv && !state.lite) startMosaic(cv, '/assets/mark-light-512.png');
+  else if (cv) cv.remove();
 
   el.querySelectorAll('.es-chip').forEach(btn => {
     btn.addEventListener('click', () => {
