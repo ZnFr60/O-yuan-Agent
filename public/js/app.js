@@ -620,6 +620,95 @@ function closePalette() {
   if (modal) modal.classList.add('hidden');
 }
 
+// ---------- 推理强度滑块 ----------
+// 四档 UI，存储仍然沿用旧的 0-10 数值（后端与缓存键都按这个来），只是换了表现层。
+const EFFORT_LABELS = ['不思考', 'low', 'high', 'max'];
+const EFFORT_STORE = [0, 3, 7, 10];
+const EFFORT_COST = ['0.6x', '0.9x', '1.4x', '2.2x'];
+
+function effortToSlot(level) {
+  const v = Number(level);
+  if (!Number.isFinite(v) || v <= 0) return 0;
+  if (v <= 4) return 1;
+  if (v <= 8) return 2;
+  return 3;
+}
+
+let sparkRaf = null;
+let sparkParts = [];
+
+// max 档的马赛克粒子：方块、蓝紫、向上飘散，退档立即停
+function startSparks(cv) {
+  if (!cv || sparkRaf) return;
+  const ctx = cv.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 200;
+  const h = cv.clientHeight || 32;
+  cv.width = Math.floor(w * dpr);
+  cv.height = Math.floor(h * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const loop = () => {
+    ctx.clearRect(0, 0, w, h);
+    if (sparkParts.length < 42) {
+      sparkParts.push({
+        x: w * (0.80 + Math.random() * 0.16),
+        y: h - Math.random() * 8,
+        vx: -0.25 - Math.random() * 0.9,
+        vy: -0.35 - Math.random() * 1.0,
+        life: 1,
+        size: 2 + Math.random() * 2.6,
+        hue: 258 + Math.random() * 62
+      });
+    }
+    for (let i = sparkParts.length - 1; i >= 0; i--) {
+      const p = sparkParts[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy -= 0.006;
+      p.life -= 0.017;
+      if (p.life <= 0) { sparkParts.splice(i, 1); continue; }
+      ctx.fillStyle = 'hsla(' + Math.round(p.hue) + ',92%,72%,' + (p.life * 0.85).toFixed(3) + ')';
+      ctx.fillRect(p.x, p.y, p.size, p.size);
+    }
+    sparkRaf = requestAnimationFrame(loop);
+  };
+  loop();
+}
+
+function stopSparks(cv) {
+  if (sparkRaf) { cancelAnimationFrame(sparkRaf); sparkRaf = null; }
+  sparkParts = [];
+  if (cv) {
+    try { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); } catch (e) { /* ignore */ }
+  }
+}
+
+function applyEffort(slot, persist) {
+  const wrap = $('#effort-wrap');
+  if (!wrap) return;
+  const lv = Math.max(0, Math.min(3, Number(slot) || 0));
+  wrap.dataset.level = String(lv);
+  const slider = $('#effort-slider');
+  if (slider && slider.value !== String(lv)) slider.value = String(lv);
+  $$('#effort-ticks span').forEach(s => s.classList.toggle('on', Number(s.dataset.lv) === lv));
+  const cost = $('#effort-cost');
+  if (cost) cost.textContent = EFFORT_COST[lv];
+  const chip = $('#think-chip');
+  if (chip) chip.textContent = EFFORT_LABELS[lv];
+
+  const cv = $('#effort-sparks');
+  // 轻量模式与 prefers-reduced-motion 都不放粒子
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (lv === 3 && !state.lite && !reduced) startSparks(cv);
+  else stopSparks(cv);
+
+  if (persist) {
+    api('/api/config', { method: 'POST', body: { think: { level: EFFORT_STORE[lv] } } })
+      .catch(e => toast(e.message));
+  }
+}
+
 // ---------- 工具审批 ----------
 let pendingApproval = null;
 
@@ -1007,7 +1096,7 @@ async function loadStatus() {
         : '单模型模式：需配置≥2个有效API才可启用合议（当前 ' + s.effectiveApiCount + ' 个）';
     }
     // 思考
-    $('#think-slider').value = s.think.level; $('#think-val').textContent = s.think.level; $('#think-chip').textContent = s.think.level;
+    applyEffort(effortToSlot(s.think.level), false);
     $('#think-mode').value = s.think.controlMode || 'native';
     // 角色
     state.roleEnabled = s.roleEnabled;
@@ -1510,11 +1599,23 @@ async function init() {
     try { await api('/api/config', { method: 'POST', body: { deliberation: { mode: m } } }); }
     catch(e){ toast(e.message); }
   });
-  $('#think-slider').addEventListener('input', () => { $('#think-val').textContent = $('#think-slider').value; $('#think-chip').textContent = $('#think-slider').value; });
-  $('#think-slider').addEventListener('change', async () => {
-    try { await api('/api/config', { method: 'POST', body: { think: { level: parseInt($('#think-slider').value) } } }); }
-    catch(e){ toast(e.message); }
-  });
+  // 推理强度滑块
+  const effortSlider = $('#effort-slider');
+  if (effortSlider) {
+    effortSlider.addEventListener('input', (e) => applyEffort(Number(e.target.value), false));
+    effortSlider.addEventListener('change', (e) => applyEffort(Number(e.target.value), true));
+    // 方向键微调后同步视觉与配置
+    effortSlider.addEventListener('keyup', () => applyEffort(Number(effortSlider.value), true));
+    applyEffort(Number(effortSlider.value), false);
+    // 窗口尺寸变化时粒子画布要重新定尺
+    window.addEventListener('resize', () => {
+      const wrap = $('#effort-wrap');
+      if (wrap && wrap.dataset.level === '3') {
+        stopSparks($('#effort-sparks'));
+        applyEffort(3, false);
+      }
+    });
+  }
   $('#think-mode').addEventListener('change', async () => {
     try { await api('/api/config', { method: 'POST', body: { think: { controlMode: $('#think-mode').value } } }); }
     catch(e){ toast(e.message); }

@@ -133,7 +133,7 @@
               <option value="">自动选择</option>
             </select>
             <span class="mode-chip" id="mode-chip">加权投票</span>
-            <span class="hint">三级权限 · 思考等级 <span id="think-chip">5</span>/10</span>
+            <span class="hint">三级权限 · <span id="think-chip">high</span></span>
           </div>
         </div>
       </div>
@@ -202,8 +202,20 @@
               <option value="deep">深度二次汇总</option>
             </select>
             <p class="perm-note" id="mode-note"></p>
-            <label>思考等级 <span id="think-val">5</span></label>
-            <input type="range" id="think-slider" min="0" max="10" value="5">
+            <div class="effort-head">
+              <label>推理强度</label>
+              <span class="effort-cost" id="effort-cost">1.0x</span>
+            </div>
+            <div class="effort-wrap" id="effort-wrap" data-level="2">
+              <canvas class="effort-sparks" id="effort-sparks"></canvas>
+              <input type="range" id="effort-slider" min="0" max="3" step="1" value="2">
+              <div class="effort-ticks" id="effort-ticks">
+                <span data-lv="0">不思考</span>
+                <span data-lv="1">low</span>
+                <span data-lv="2">high</span>
+                <span data-lv="3">max</span>
+              </div>
+            </div>
             <label>思考控制</label>
             <select id="think-mode">
               <option value="native">native（原生参数）</option>
